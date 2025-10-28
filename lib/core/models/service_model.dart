@@ -4,6 +4,7 @@ class ServiceModel {
   final String name;
   final bool active;
   final List<String> packages;
+  final List<String> images;
 
   ServiceModel({
     required this.id,
@@ -11,6 +12,7 @@ class ServiceModel {
     required this.name,
     required this.active,
     required this.packages,
+    required this.images,
   });
 
   factory ServiceModel.fromJson(Map<String, dynamic> json) {
@@ -20,6 +22,7 @@ class ServiceModel {
       name: json['name'] ?? '',
       active: json['active'] ?? false,
       packages: List<String>.from(json['packages'] ?? []),
+      images: List<String>.from(json['images'] ?? []),
     );
   }
 
@@ -30,6 +33,7 @@ class ServiceModel {
       'name': name,
       'active': active,
       'packages': packages,
+      'images': images,
     };
   }
 }

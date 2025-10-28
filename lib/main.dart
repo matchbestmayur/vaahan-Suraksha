@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'features/account/providers/my_vehicle_provider.dart';
 import 'features/account/providers/profile_provider.dart';
 import 'features/account/providers/subscription_provider.dart';
+import 'features/account/providers/order_provider.dart'; // ADD THIS
 import 'features/account/screens/PremiumPlanScreen.dart';
 import 'features/account/screens/help_support_screen.dart';
 import 'features/account/screens/order_detail_screen.dart';
@@ -21,6 +22,7 @@ import 'features/home/providers/service_provider.dart';
 import 'features/home/screens/home_main_screen.dart';
 import 'features/auth/screens/auth_wrapper.dart';
 import 'features/auth/controllers/auth_provider.dart';
+import 'features/auth/screens/signup_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,15 +36,38 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        // Auth Provider (must be first since others depend on it)
         ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => ServiceProvider()),
-        ChangeNotifierProvider(create: (_) => SubscriptionProvider()),
-        ChangeNotifierProvider(create: (ctx) => ProfileProvider(auth: ctx.read<AuthProvider>()),),
-        ChangeNotifierProvider(create: (_) => CarBrandProvider()),
-        ChangeNotifierProvider(create: (_) => CarModelProvider()),
-        ChangeNotifierProvider(create: (ctx) => CarCreateProvider(auth: ctx.read<AuthProvider>()),),
-        ChangeNotifierProvider(create: (ctx) => MyVehicleProvider(auth: ctx.read<AuthProvider>()),),
 
+        // Service Providers
+        ChangeNotifierProvider(
+          create: (ctx) => ServiceProvider(ctx.read<AuthProvider>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => SubscriptionProvider(ctx.read<AuthProvider>()),
+        ),
+
+        // Account Providers
+        ChangeNotifierProvider(
+          create: (ctx) => ProfileProvider(auth: ctx.read<AuthProvider>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => OrderProvider(auth: ctx.read<AuthProvider>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => MyVehicleProvider(auth: ctx.read<AuthProvider>()),
+        ),
+
+        // Car Selection Providers
+        ChangeNotifierProvider(
+          create: (ctx) => CarBrandProvider(ctx.read<AuthProvider>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => CarModelProvider(ctx.read<AuthProvider>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => CarCreateProvider(auth: ctx.read<AuthProvider>()),
+        ),
       ],
       child: MaterialApp(
         color: Colors.white,
@@ -59,7 +84,8 @@ class MyApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         routes: {
           '/home': (context) => const HomeMainScreen(),
-          '/signup': (context) => const LoginScreen(),
+          '/login': (context) => const LoginScreen(),
+          '/signup': (context) => const SignUpScreen(),
           '/orderHistory': (context) => const OrderHistoryScreen(),
           '/myVehicles': (context) => const MyVehicleScreen(),
           '/helpSupport': (context) => const HelpSupportScreen(),
@@ -67,8 +93,22 @@ class MyApp extends StatelessWidget {
           '/profile': (context) => const ProfileScreen(),
           '/setPreferences': (context) => const SetPreferencesScreen(),
           '/referAndEarn': (context) => const ReferAndEarnScreen(),
-          '/orderdetail': (context) => const OrderDetailScreen(),
           '/premiumPlan': (context) => const PremiumPlanScreen(),
+        },
+        // Handle dynamic route for order detail (with orderId parameter)
+        onGenerateRoute: (settings) {
+          // Handle order detail route with parameter
+          if (settings.name == '/orderDetail') {
+            final orderId = settings.arguments as String?;
+            if (orderId != null) {
+              return MaterialPageRoute(
+                builder: (context) => OrderDetailScreen(orderId: orderId),
+              );
+            }
+          }
+
+          // Return null to fall back to routes map
+          return null;
         },
       ),
     );

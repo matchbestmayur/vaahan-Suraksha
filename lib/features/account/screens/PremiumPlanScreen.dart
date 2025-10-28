@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../account/providers/subscription_provider.dart';
 import '../../../core/models/subscription_plan.dart';
+import '../../auth/controllers/auth_provider.dart';
+import '../../home/providers/service_provider.dart';
+import '../../../core/models/service_model.dart';
 
 class PremiumPlanScreen extends StatefulWidget {
   const PremiumPlanScreen({super.key});
@@ -17,6 +20,12 @@ class _PremiumPlanScreenState extends State<PremiumPlanScreen> {
   void initState() {
     super.initState();
     Future.microtask(() => context.read<SubscriptionProvider>().loadPlans());
+    // Also load subscription and one-time services to show professional cards
+    Future.microtask(() {
+      final sp = context.read<ServiceProvider>();
+      sp.loadSubscriptionServices();
+      sp.loadOneTimeServices();
+    });
   }
 
   @override
@@ -37,6 +46,13 @@ class _PremiumPlanScreenState extends State<PremiumPlanScreen> {
           "Premium Plan",
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
+        actions: [
+          IconButton(
+            onPressed: () => provider.loadPlans(),
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh plans',
+          ),
+        ],
       ),
       body: Stack(
         children: [
@@ -66,7 +82,10 @@ class _PremiumPlanScreenState extends State<PremiumPlanScreen> {
                       child: _LoadingSkeleton(),
                     )
                   else if (provider.error != null)
-                    _ErrorState(message: provider.error!)
+                    _ErrorState(
+                      message: provider.error!,
+                      onRetry: () => provider.loadPlans(),
+                    )
                   else if (provider.plans.isEmpty)
                       const _EmptyState()
                     else
@@ -88,6 +107,22 @@ class _PremiumPlanScreenState extends State<PremiumPlanScreen> {
                               .toList(),
                         ),
                       ),
+
+                  const SizedBox(height: 24),
+
+                  // Professional services (Subscription)
+                  _ServiceSection(
+                    title: 'Included Subscription Services',
+                    services: context.watch<ServiceProvider>().subscriptionServices,
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Professional services (One-time)
+                  _ServiceSection(
+                    title: 'One-time Services',
+                    services: context.watch<ServiceProvider>().oneTimeServices,
+                  ),
                 ],
               ),
             ),
@@ -326,6 +361,89 @@ class _PlanCard extends StatefulWidget {
 class _PlanCardState extends State<_PlanCard> {
   bool _pressed = false;
 
+  Future<void> _handlePlanSelection(BuildContext context, SubscriptionPlan plan) async {
+    final authProvider = context.read<AuthProvider>();
+    final subscriptionProvider = context.read<SubscriptionProvider>();
+    
+    // Check if user is logged in
+    if (!authProvider.isLoggedIn || authProvider.user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please log in to subscribe to a plan'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // Show confirmation dialog
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Subscribe to ${plan.name}?'),
+        content: Text('Are you sure you want to subscribe to the ${plan.name} plan?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Subscribe'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      // Show loading indicator
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+
+      // Subscribe to the plan
+      await subscriptionProvider.subscribeToPlan(
+        userId: authProvider.user!.id,
+        planId: plan.id,
+        accessToken: authProvider.accessToken,
+      );
+
+      // Close loading dialog
+      Navigator.of(context).pop();
+
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Successfully subscribed to ${plan.name}!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      // Navigate back or to a success screen
+      Navigator.of(context).pop();
+
+    } catch (e) {
+      // Close loading dialog if it's still open
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+
+      // Show error message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to subscribe: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final plan = widget.plan;
@@ -360,11 +478,7 @@ class _PlanCardState extends State<_PlanCard> {
       onTapDown: (_) => setState(() => _pressed = true),
       onTapCancel: () => setState(() => _pressed = false),
       onTapUp: (_) => setState(() => _pressed = false),
-      onTap: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Selected: ${plan.name} ($periodLabel)')),
-        );
-      },
+      onTap: () => _handlePlanSelection(context, plan),
       child: AnimatedScale(
         duration: const Duration(milliseconds: 120),
         scale: _pressed ? 0.985 : 1.0,
@@ -469,11 +583,7 @@ class _PlanCardState extends State<_PlanCard> {
                           Align(
                             alignment: Alignment.centerRight,
                             child: ElevatedButton(
-                              onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Proceed with ${plan.name}')),
-                                );
-                              },
+                              onPressed: () => _handlePlanSelection(context, plan),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: accent,
                                 foregroundColor: Colors.white,
@@ -614,7 +724,8 @@ class _EmptyState extends StatelessWidget {
 
 class _ErrorState extends StatelessWidget {
   final String message;
-  const _ErrorState({required this.message});
+  final VoidCallback? onRetry;
+  const _ErrorState({required this.message, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -626,16 +737,34 @@ class _ErrorState extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFFECACA)),
       ),
-      child: Row(
+      child: Column(
         children: [
-          const Icon(Icons.error_outline, color: Colors.red),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.w700),
-            ),
+          Row(
+            children: [
+              const Icon(Icons.error_outline, color: Colors.red),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
           ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 12),
+            ElevatedButton(
+              onPressed: onRetry,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('Retry'),
+            ),
+          ],
         ],
       ),
     );

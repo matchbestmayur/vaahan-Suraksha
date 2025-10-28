@@ -1,4 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/models/order_model.dart';
+import '../../auth/controllers/auth_provider.dart';
+
+import '../providers/order_provider.dart';
+import 'order_detail_screen.dart';
 
 class OrderHistoryScreen extends StatefulWidget {
   const OrderHistoryScreen({super.key});
@@ -8,24 +16,21 @@ class OrderHistoryScreen extends StatefulWidget {
 }
 
 class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
-  // same dummy data (no logic changes)
-  List<Map<String, dynamic>> orders = [
-    {
-      'company': 'Maruti Suzuki',
-      'model': 'Swift',
-      'fuel': 'Petrol',
-      'price': 3197.0,
-      'services': ['Top Assist', 'Basic Service'],
-      'time': '12:00 PM',
-      'date': 'Fri, 11th Jul, 2025',
-      'status': 'ONGOING',
-      'imageUrl':
-      'https://imgs.search.brave.com/NesI6hLIkYvbS6OGVlFtdPCMX8psVeSi9DP9vIJMNuM/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9kMWh2/N2VlOTV6ZnQxaS5j/bG91ZGZyb250Lm5l/dC9jdXN0b20vYmxv/Zy1wb3N0L3N0YW5k/YXJkL2hvbmRhLWNp/dHktcy1jdnQtY2Fy/LXJldmlldy02MjAy/MzI3NjVlZjQxLmpw/Zw',
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final auth = context.read<AuthProvider>();
+      if (auth.user != null && mounted) {
+        context.read<OrderProvider>().loadUserOrders();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final authProvider = context.watch<AuthProvider>();
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Colors.white,
@@ -45,17 +50,73 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       ),
       body: Stack(
         children: [
-          // keep background strictly behind
           const Positioned.fill(child: _BackgroundBlobs()),
-
-          // ensure foreground respects status bar / notch
           SafeArea(
-            child: orders.isEmpty
-                ? _EmptyOrders(onBook: () => Navigator.pushNamed(context, '/home'))
-                : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              itemCount: orders.length,
-              itemBuilder: (context, index) => _OrderCard(order: orders[index]),
+            child: Consumer<OrderProvider>(
+              builder: (context, orderProvider, child) {
+                if (orderProvider.isLoading && orderProvider.orders.isEmpty) {
+                  return const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircularProgressIndicator(color: Colors.red),
+                        SizedBox(height: 16),
+                        Text(
+                          'Loading orders...',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                if (orderProvider.errorMessage != null && orderProvider.orders.isEmpty) {
+                  return _ErrorState(
+                    message: orderProvider.errorMessage!,
+                    onRetry: () {
+                      if (authProvider.user != null) {
+                        orderProvider.loadUserOrders();
+                      }
+                    },
+                  );
+                }
+
+                if (orderProvider.orders.isEmpty) {
+                  return _EmptyOrders(
+                    onBook: () => Navigator.pushNamed(context, '/home'),
+                  );
+                }
+
+                return RefreshIndicator(
+                  onRefresh: () async {
+                    if (authProvider.user != null) {
+                      await orderProvider.refresh();
+                    }
+                  },
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    itemCount: orderProvider.orders.length,
+                    itemBuilder: (context, index) {
+                      return _OrderCard(
+                        order: orderProvider.orders[index],
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => OrderDetailScreen(
+                                orderId: orderProvider.orders[index].id,
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -64,24 +125,38 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   }
 }
 
-/* -------------------- Card -------------------- */
-
+/* -------------------- Order Card -------------------- */
 class _OrderCard extends StatelessWidget {
-  final Map<String, dynamic> order;
-  const _OrderCard({required this.order});
+  final Order order;
+  final VoidCallback onTap;
 
-  Color _statusColor(String s) {
-    final v = s.toUpperCase();
-    if (v.contains('ONGOING')) return const Color(0xFF2563EB);
-    if (v.contains('COMPLETED')) return const Color(0xFF10B981);
-    if (v.contains('CANCEL')) return const Color(0xFFEF4444);
-    return const Color(0xFF6B7280);
+  const _OrderCard({required this.order, required this.onTap});
+
+  Color _statusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'ongoing':
+      case 'pending':
+        return const Color(0xFF2563EB);
+      case 'completed':
+        return const Color(0xFF10B981);
+      case 'cancelled':
+        return const Color(0xFFEF4444);
+      default:
+        return const Color(0xFF6B7280);
+    }
+  }
+
+  String _formatDate(DateTime date) {
+    return DateFormat('EEE, d MMM, yyyy').format(date);
+  }
+
+  String _formatTime(DateTime date) {
+    return DateFormat('h:mm a').format(date);
   }
 
   @override
   Widget build(BuildContext context) {
-    final status = (order['status'] ?? '').toString();
-    final statusColor = _statusColor(status);
+    final statusColor = _statusColor(order.status);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -99,7 +174,7 @@ class _OrderCard extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          // top accent strip
+          // Top accent strip
           Positioned.fill(
             top: 0,
             child: Align(
@@ -108,35 +183,34 @@ class _OrderCard extends StatelessWidget {
                 height: 6,
                 decoration: BoxDecoration(
                   color: statusColor,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(18),
+                  ),
                 ),
               ),
             ),
           ),
-
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Car row
+                // Car info row
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // fixed-size thumbnail to avoid layout edge cases
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: SizedBox(
-                        width: 110,
-                        height: 78,
-                        child: Image.network(
-                          order['imageUrl'],
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            color: Colors.grey[200],
-                            child: const Icon(Icons.image_not_supported),
-                          ),
-                        ),
+                    // Car placeholder
+                    Container(
+                      width: 110,
+                      height: 78,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.directions_car,
+                        size: 40,
+                        color: Colors.grey.shade400,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -145,7 +219,9 @@ class _OrderCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${order['company']} ${order['model']}',
+                            order.car != null
+                                ? '${order.car!.brandName} ${order.car!.modelName}'
+                                : 'Vehicle',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -155,27 +231,29 @@ class _OrderCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          _ChipPill(
-                            icon: Icons.local_gas_station,
-                            text: '${order['fuel']}',
-                          ),
+                          if (order.car != null)
+                            _ChipPill(
+                              icon: Icons.local_gas_station,
+                              text: order.car!.fuel,
+                            ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    _StatusPill(text: status, color: statusColor),
+                    _StatusPill(
+                      text: order.status.toUpperCase(),
+                      color: statusColor,
+                    ),
                   ],
                 ),
-
                 const SizedBox(height: 12),
-
                 // Price
                 Row(
                   children: [
                     const Text('₹', style: TextStyle(fontWeight: FontWeight.w700)),
                     const SizedBox(width: 2),
                     Text(
-                      '${order['price']}',
+                      order.grandTotal.toStringAsFixed(0),
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w900,
@@ -184,21 +262,18 @@ class _OrderCard extends StatelessWidget {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 8),
-
-                // Services chips
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: (order['services'] as List<dynamic>)
-                      .map((s) => _ServiceChip(text: s.toString()))
-                      .toList(),
-                ),
-
+                // Services
+                if (order.services.isNotEmpty)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: order.services
+                        .map((s) => _ServiceChip(text: s))
+                        .toList(),
+                  ),
                 const SizedBox(height: 12),
-
-                // Time / Date
+                // Date/Time info
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -210,38 +285,39 @@ class _OrderCard extends StatelessWidget {
                     children: [
                       const Icon(Icons.access_time, size: 16),
                       const SizedBox(width: 6),
-                      Text('${order['time']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(
+                        _formatTime(order.bookingDate),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                       const SizedBox(width: 16),
                       const Icon(Icons.calendar_today, size: 16),
                       const SizedBox(width: 6),
-                      Expanded(child: Text('${order['date']}')),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Status',
-                        style: TextStyle(
-                          color: Colors.black.withOpacity(0.55),
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Expanded(
+                        child: Text(_formatDate(order.bookingDate)),
                       ),
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 14),
-
-                // CTA
+                // Track button
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
-                    onPressed: () => Navigator.pushNamed(context, '/orderdetail'),
+                    onPressed: onTap,
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: Colors.red),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     child: const Text(
-                      'TRACK ORDER',
-                      style: TextStyle(color: Colors.red, fontWeight: FontWeight.w800, letterSpacing: 0.3),
+                      'VIEW DETAILS',
+                      style: TextStyle(
+                        color: Colors.red,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                      ),
                     ),
                   ),
                 ),
@@ -254,8 +330,72 @@ class _OrderCard extends StatelessWidget {
   }
 }
 
-/* -------------------- Empty State -------------------- */
+/* -------------------- Error State -------------------- */
+class _ErrorState extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
 
+  const _ErrorState({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.red.shade50,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.red.shade200),
+          ),
+          child: Column(
+            children: [
+              Icon(Icons.error_outline, size: 56, color: Colors.red.shade600),
+              const SizedBox(height: 16),
+              Text(
+                'Failed to Load Orders',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.red.shade700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.red.shade600,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: onRetry,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/* -------------------- Empty State -------------------- */
 class _EmptyOrders extends StatelessWidget {
   final VoidCallback onBook;
   const _EmptyOrders({required this.onBook});
@@ -266,7 +406,7 @@ class _EmptyOrders extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(32),
           decoration: BoxDecoration(
             color: Colors.white.withOpacity(0.95),
             borderRadius: BorderRadius.circular(18),
@@ -281,29 +421,42 @@ class _EmptyOrders extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Image.asset('assets/images/no_orders.png', height: 150),
-              const SizedBox(height: 16),
-              const Text('Sorry,', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 8),
-              const Text(
-                "It seems like you don't have ongoing /completed orders.",
-                textAlign: TextAlign.center,
+              Icon(
+                Icons.shopping_bag_outlined,
+                size: 80,
+                color: Colors.grey.shade400,
               ),
               const SizedBox(height: 20),
+              const Text(
+                'No Orders Yet',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                "It seems like you don't have any orders.\nBook a service to get started!",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey),
+              ),
+              const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: onBook,
                   style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
                     backgroundColor: Colors.red,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     elevation: 0,
                   ),
-                  child: const Text('BOOK A SERVICE', style: TextStyle(fontWeight: FontWeight.w800)),
+                  child: const Text(
+                    'BOOK A SERVICE',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
-              )
+              ),
             ],
           ),
         ),
@@ -312,8 +465,7 @@ class _EmptyOrders extends StatelessWidget {
   }
 }
 
-/* -------------------- Small UI Pieces -------------------- */
-
+/* -------------------- UI Components -------------------- */
 class _StatusPill extends StatelessWidget {
   final String text;
   final Color color;
@@ -330,7 +482,11 @@ class _StatusPill extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: color),
+        style: TextStyle(
+          fontWeight: FontWeight.w900,
+          fontSize: 12,
+          color: color,
+        ),
       ),
     );
   }
@@ -355,7 +511,10 @@ class _ChipPill extends StatelessWidget {
         children: [
           Icon(icon, size: 16, color: Colors.black.withOpacity(0.7)),
           const SizedBox(width: 6),
-          Text(text, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+          Text(
+            text,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+          ),
         ],
       ),
     );
@@ -380,7 +539,10 @@ class _ServiceChip extends StatelessWidget {
         children: [
           const Icon(Icons.check_circle_outline, size: 16),
           const SizedBox(width: 6),
-          Text(text, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+          Text(
+            text,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+          ),
         ],
       ),
     );
@@ -388,7 +550,6 @@ class _ServiceChip extends StatelessWidget {
 }
 
 /* -------------------- Background -------------------- */
-
 class _BackgroundBlobs extends StatelessWidget {
   const _BackgroundBlobs();
 
@@ -407,21 +568,29 @@ class _BackgroundBlobs extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: kToolbarHeight + 8,
-            left: 0,
-            right: 0,
-            child: Container(
-              height: 1.2,
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF2563EB).withOpacity(0.35),
-                borderRadius: BorderRadius.circular(999),
-              ),
+            top: -40,
+            left: -30,
+            child: _Blob(
+              color: const Color(0xFF93C5FD).withOpacity(0.35),
+              size: 160,
             ),
           ),
-          Positioned(top: -40, left: -30, child: _Blob(color: const Color(0xFF93C5FD).withOpacity(0.35), size: 160)),
-          Positioned(top: 110, right: -30, child: _Blob(color: const Color(0xFF818CF8).withOpacity(0.25), size: 140)),
-          Positioned(bottom: -20, left: -20, child: _Blob(color: const Color(0xFF60A5FA).withOpacity(0.20), size: 120)),
+          Positioned(
+            top: 110,
+            right: -30,
+            child: _Blob(
+              color: const Color(0xFF818CF8).withOpacity(0.25),
+              size: 140,
+            ),
+          ),
+          Positioned(
+            bottom: -20,
+            left: -20,
+            child: _Blob(
+              color: const Color(0xFF60A5FA).withOpacity(0.20),
+              size: 120,
+            ),
+          ),
         ],
       ),
     );
@@ -436,11 +605,14 @@ class _Blob extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: size, height: size,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(size),
-        boxShadow: [BoxShadow(color: color, blurRadius: 60, spreadRadius: 10)],
+        boxShadow: [
+          BoxShadow(color: color, blurRadius: 60, spreadRadius: 10),
+        ],
       ),
     );
   }

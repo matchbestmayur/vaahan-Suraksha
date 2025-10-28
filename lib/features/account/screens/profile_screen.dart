@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../auth/controllers/auth_provider.dart';
-import '../providers/profile_provider.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -22,7 +21,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     final user = context.read<AuthProvider>().user;
-    _nameC  = TextEditingController(text: user?.name ?? '');
+    _nameC = TextEditingController(text: user?.name ?? '');
     _emailC = TextEditingController(text: user?.email ?? '');
     _phoneC = TextEditingController(text: user?.phoneNo ?? '');
   }
@@ -38,16 +37,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    final pp = context.read<ProfileProvider>();
-
+    final ap = context.read<AuthProvider>();
     try {
-      await pp.update(
+      await ap.updateUser(
         name: _nameC.text.trim(),
         email: _emailC.text.trim(),
         phoneNo: _phoneC.text.trim(),
         password: _passwordC.text.trim().isEmpty ? null : _passwordC.text.trim(),
       );
-
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile updated successfully')),
@@ -67,7 +64,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final loading = context.watch<ProfileProvider>().isLoading;
+    final loading = context.watch<AuthProvider>().isLoading;
     final name = context.read<AuthProvider>().user?.name ?? '';
     final initials = name.isEmpty
         ? 'U'
@@ -101,9 +98,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       );
                     },
                   ),
-
                   const SizedBox(height: 16),
-
                   // Form cards
                   Form(
                     key: _formKey,
@@ -151,9 +146,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ],
                           ),
                         ),
-
                         const SizedBox(height: 14),
-
                         _GlassCard(
                           title: const _SectionTitle(icon: Icons.lock_outline_rounded, label: 'Security'),
                           child: Column(
@@ -194,9 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ],
                           ),
                         ),
-
                         const SizedBox(height: 18),
-
                         // Save button (same action)
                         SizedBox(
                           width: double.infinity,
@@ -295,7 +286,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 /* -------------------- Small UI pieces -------------------- */
-
 class _BackgroundBlobs extends StatelessWidget {
   const _BackgroundBlobs();
 

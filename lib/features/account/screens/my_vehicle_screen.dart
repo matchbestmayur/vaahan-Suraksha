@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../providers/my_vehicle_provider.dart';
 import '../../../core/models/user_car.dart';
@@ -14,18 +15,24 @@ class _MyVehicleScreenState extends State<MyVehicleScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => context.read<MyVehicleProvider>().loadCars());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<MyVehicleProvider>().loadCars();
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final prov = context.watch<MyVehicleProvider>();
-
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('My Vehicle', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text(
+          'My Vehicle',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
         centerTitle: true,
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.black,
@@ -34,9 +41,25 @@ class _MyVehicleScreenState extends State<MyVehicleScreen> {
       body: Stack(
         children: [
           const _BackgroundBlobs(),
-          if (prov.isLoading)
-            const Center(child: CircularProgressIndicator())
-          else if (prov.error != null)
+          if (prov.isLoading && prov.cars.isEmpty)
+            const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(color: Colors.black),
+                  SizedBox(height: 16),
+                  Text(
+                    'Loading vehicles...',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black54,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (prov.error != null && prov.cars.isEmpty)
             _ErrorState(message: prov.error!, onRetry: prov.refresh)
           else
             RefreshIndicator(
@@ -48,7 +71,210 @@ class _MyVehicleScreenState extends State<MyVehicleScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 90, 16, 16),
                 physics: const AlwaysScrollableScrollPhysics(),
                 itemCount: prov.cars.length,
-                itemBuilder: (_, i) => _VehicleCard(car: prov.cars[i], index: i),
+                itemBuilder: (_, i) => _VehicleCard(
+                  car: prov.cars[i],
+                  index: i,
+                  onDelete: (carId) async {
+                    // Show confirmation dialog
+                    final confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: const Text('Delete Vehicle'),
+                        content: const Text(
+                          'Are you sure you want to delete this vehicle?',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: const Text('Cancel'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.red,
+                            ),
+                            child: const Text('Delete'),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    if (confirm == true && mounted) {
+                      try {
+                        await prov.deleteCar(carId);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Vehicle deleted successfully'),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Failed to delete: ${e.toString()}'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                      }
+                    }
+                  },
+                  onEdit: (carId) async {
+                    final car = prov.getCarById(carId);
+                    if (car == null) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Vehicle not found'),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                      }
+                      return;
+                    }
+
+                    String? selectedTransmission = car.transmission;
+                    String? selectedFuel = car.fuel;
+                    bool isSaving = false;
+
+                    if (!mounted) return;
+
+                    await showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                      ),
+                      builder: (ctx) {
+                        return StatefulBuilder(
+                          builder: (ctx, setModalState) {
+                            final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+                            return Padding(
+                              padding: EdgeInsets.only(bottom: bottomInset),
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Text(
+                                          'Edit Vehicle',
+                                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+                                        ),
+                                        const Spacer(),
+                                        IconButton(
+                                          icon: const Icon(Icons.close),
+                                          onPressed: () => Navigator.pop(ctx),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    DropdownButtonFormField<String>(
+                                      value: selectedTransmission,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Transmission',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      items: const [
+                                        DropdownMenuItem(value: 'Manual', child: Text('Manual')),
+                                        DropdownMenuItem(value: 'Automatic', child: Text('Automatic')),
+                                      ],
+                                      onChanged: (val) => setModalState(() => selectedTransmission = val),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    DropdownButtonFormField<String>(
+                                      value: selectedFuel,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Fuel',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      items: const [
+                                        DropdownMenuItem(value: 'Petrol', child: Text('Petrol')),
+                                        DropdownMenuItem(value: 'Diesel', child: Text('Diesel')),
+                                        DropdownMenuItem(value: 'Electric', child: Text('Electric')),
+                                        DropdownMenuItem(value: 'CNG', child: Text('CNG')),
+                                        DropdownMenuItem(value: 'Hybrid', child: Text('Hybrid')),
+                                      ],
+                                      onChanged: (val) => setModalState(() => selectedFuel = val),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: ElevatedButton(
+                                        onPressed: isSaving
+                                            ? null
+                                            : () async {
+                                                if (selectedTransmission == null || selectedFuel == null) {
+                                                  ScaffoldMessenger.of(context).showSnackBar(
+                                                    const SnackBar(
+                                                      content: Text('Please select both transmission and fuel'),
+                                                      backgroundColor: Colors.orange,
+                                                    ),
+                                                  );
+                                                  return;
+                                                }
+                                                setModalState(() => isSaving = true);
+                                                try {
+                                                  await prov.updateCar(
+                                                    carId: carId,
+                                                    transmission: selectedTransmission,
+                                                    fuel: selectedFuel,
+                                                  );
+                                                  if (mounted) {
+                                                    Navigator.pop(ctx);
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text('Vehicle updated successfully'),
+                                                        backgroundColor: Colors.green,
+                                                      ),
+                                                    );
+                                                  }
+                                                } catch (e) {
+                                                  setModalState(() => isSaving = false);
+                                                  if (mounted) {
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text('Failed to update: ${e.toString()}'),
+                                                        backgroundColor: Colors.red,
+                                                      ),
+                                                    );
+                                                  }
+                                                }
+                                              },
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.black,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(vertical: 14),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                        ),
+                                        child: isSaving
+                                            ? const SizedBox(
+                                                height: 18,
+                                                width: 18,
+                                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                              )
+                                            : const Text(
+                                                'Save Changes',
+                                                style: TextStyle(fontWeight: FontWeight.w800),
+                                              ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
               ),
             ),
         ],
@@ -58,11 +284,18 @@ class _MyVehicleScreenState extends State<MyVehicleScreen> {
 }
 
 /* -------------------- Vehicle Card -------------------- */
-
 class _VehicleCard extends StatefulWidget {
   final UserCar car;
   final int index;
-  const _VehicleCard({required this.car, required this.index});
+  final Future<void> Function(String carId) onDelete;
+  final Future<void> Function(String carId) onEdit;
+
+  const _VehicleCard({
+    required this.car,
+    required this.index,
+    required this.onDelete,
+    required this.onEdit,
+  });
 
   @override
   State<_VehicleCard> createState() => _VehicleCardState();
@@ -70,11 +303,25 @@ class _VehicleCard extends StatefulWidget {
 
 class _VehicleCardState extends State<_VehicleCard> {
   bool _pressed = false;
+  final _regController = TextEditingController();
+  XFile? _image;
+
+  @override
+  void dispose() {
+    _regController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+    setState(() {
+      _image = image;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final car = widget.car;
-
     return AnimatedScale(
       duration: const Duration(milliseconds: 120),
       scale: _pressed ? 0.985 : 1,
@@ -99,16 +346,16 @@ class _VehicleCardState extends State<_VehicleCard> {
             ),
             child: Column(
               children: [
-                // top accent
+                // Top accent
                 Container(
                   height: 6,
                   decoration: const BoxDecoration(
                     color: Color(0xFF2563EB),
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+                    borderRadius:
+                    BorderRadius.vertical(top: Radius.circular(18)),
                   ),
                 ),
-
-                // image
+                // Image
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                   child: ClipRRect(
@@ -119,87 +366,128 @@ class _VehicleCardState extends State<_VehicleCard> {
                         'assets/images/default_car.png',
                         height: 150,
                         fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            height: 150,
+                            color: Colors.grey.shade200,
+                            child: const Icon(
+                              Icons.directions_car,
+                              size: 80,
+                              color: Colors.grey,
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
                 ),
-
-                // details
+                // Details
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Brand and Model
                       Row(
                         children: [
                           Expanded(
-                            child: Text(
-                              car.brand.name,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.2,
-                              ),
-                              overflow: TextOverflow.ellipsis,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  car.brand.name,
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -0.2,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  car.brand.name,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.grey.shade700,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(width: 8),
+                          // Action buttons
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined),
+                            color: const Color(0xFF2563EB),
+                            onPressed: () => widget.onEdit(car.id),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            color: Colors.red,
+                            onPressed: () => widget.onDelete(car.id),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      // Tags
+                      Row(
+                        children: [
                           _TagPill(
                             icon: Icons.local_gas_station_outlined,
                             label: car.fuel,
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 8),
                           _TagPill(
                             icon: Icons.settings_suggest_outlined,
                             label: car.transmission,
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 12),
                       const Divider(),
-
                       const SizedBox(height: 10),
 
-                      // Verify section (same functionality; UI only)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Row(
-                          children: const [
-                            Icon(Icons.verified_user_outlined, color: Color(0xFF2563EB)),
-                            SizedBox(width: 8),
+                      // Vehicle ID Section
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3F4F6),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.info_outline,
+                                  color: Color(0xFF2563EB),
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                const Text(
+                                  'Vehicle Information',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
                             Text(
-                              'Verify Your Vehicle',
-                              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                              'ID: ${car.id}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.grey.shade700,
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 10),
-
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _SoftTextField(
-                              hint: 'Registration Number',
-                              icon: Icons.directions_car_filled_outlined,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          ElevatedButton(
-                            onPressed: () {},
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFDC2626),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            child: const Text(
-                              'SUBMIT',
-                              style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.4),
-                            ),
-                          ),
-                        ],
                       ),
 
                       const SizedBox(height: 14),
@@ -209,20 +497,42 @@ class _VehicleCardState extends State<_VehicleCard> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF3F4F6),
+                          color: const Color(0xFFEFF6FF),
                           borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFF93C5FD).withOpacity(0.3),
+                          ),
                         ),
                         child: const Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Why Get Verified?',
-                              style: TextStyle(fontWeight: FontWeight.w900),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.verified_user_outlined,
+                                  color: Color(0xFF2563EB),
+                                  size: 18,
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Vehicle Benefits',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
                             ),
                             SizedBox(height: 8),
-                            _BenefitRow(text: 'Get Best Prices For Your Vehicle Service'),
-                            _BenefitRow(text: 'Easily Check Active/Pending Challans'),
-                            _BenefitRow(text: 'Scan & Notify Feature Enabled'),
+                            _BenefitRow(
+                              text: 'Get Best Prices For Your Vehicle Service',
+                            ),
+                            _BenefitRow(
+                              text: 'Access Service History & Reminders',
+                            ),
+                            _BenefitRow(
+                              text: 'Quick Booking for Regular Services',
+                            ),
                           ],
                         ),
                       ),
@@ -273,48 +583,6 @@ class _TagPill extends StatelessWidget {
   }
 }
 
-class _SoftTextField extends StatelessWidget {
-  final String hint;
-  final IconData icon;
-  const _SoftTextField({required this.hint, required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      child: Builder(
-        builder: (context) {
-          final hasFocus = Focus.of(context).hasFocus;
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: hasFocus ? const Color(0xFF2563EB) : Colors.black.withOpacity(0.10),
-                width: hasFocus ? 1.6 : 1,
-              ),
-              boxShadow: hasFocus
-                  ? [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.12), blurRadius: 16, offset: const Offset(0, 6))]
-                  : [],
-              color: Colors.white,
-            ),
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: hint,
-                prefixIcon: Icon(icon),
-                filled: true,
-                fillColor: Colors.grey[50],
-                contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
 class _BenefitRow extends StatelessWidget {
   final String text;
   const _BenefitRow({required this.text});
@@ -322,15 +590,19 @@ class _BenefitRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
-          const Icon(Icons.check_circle, color: Colors.green, size: 18),
-          const SizedBox(width: 6),
+          const Icon(Icons.check_circle, color: Color(0xFF2563EB), size: 16),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 12.5,
+                color: Color(0xFF1F2937),
+              ),
             ),
           ),
         ],
@@ -357,35 +629,49 @@ class _ErrorState extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFFECACA)),
           ),
-          child: Row(
+          child: Column(
             children: [
-              const Icon(Icons.error_outline, color: Colors.red),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  message,
-                  style: const TextStyle(
-                    color: Color(0xFF991B1B),
-                    fontWeight: FontWeight.w700,
-                  ),
+              const Icon(Icons.error_outline, color: Colors.red, size: 48),
+              const SizedBox(height: 12),
+              const Text(
+                'Failed to Load Vehicles',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF991B1B),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF991B1B),
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         Align(
           alignment: Alignment.center,
-          child: ElevatedButton(
+          child: ElevatedButton.icon(
             onPressed: onRetry,
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.black,
               foregroundColor: Colors.white,
               elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
-            child: const Text('Retry', style: TextStyle(fontWeight: FontWeight.w800)),
+            icon: const Icon(Icons.refresh),
+            label: const Text(
+              'Retry',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
         ),
       ],
@@ -403,7 +689,7 @@ class _ListEmptyState extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 120, 16, 16),
       children: [
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(32),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(18),
@@ -416,18 +702,63 @@ class _ListEmptyState extends StatelessWidget {
               ),
             ],
           ),
-          child: const Column(
+          child: Column(
             children: [
-              Icon(Icons.directions_car, size: 60, color: Colors.grey),
-              SizedBox(height: 10),
-              Text(
-                'No vehicles added yet',
-                style: TextStyle(fontWeight: FontWeight.w800),
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F4F6),
+                  borderRadius: BorderRadius.circular(100),
+                ),
+                child: const Icon(
+                  Icons.directions_car_outlined,
+                  size: 64,
+                  color: Color(0xFF9CA3AF),
+                ),
               ),
-              SizedBox(height: 4),
+              const SizedBox(height: 20),
+              const Text(
+                'No vehicles added yet',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(
-                'Pull to refresh if you just added one.',
-                style: TextStyle(color: Colors.grey),
+                'Add your first vehicle to get started with our services',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.grey.shade600,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: () {
+                  // TODO: Navigate to add vehicle screen
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Navigate to add vehicle screen'),
+                    ),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2563EB),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text(
+                  'Add Vehicle',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
@@ -459,17 +790,26 @@ class _BackgroundBlobs extends StatelessWidget {
           Positioned(
             top: -30,
             left: -20,
-            child: _Blob(color: const Color(0xFF93C5FD).withOpacity(0.35), size: 140),
+            child: _Blob(
+              color: const Color(0xFF93C5FD).withOpacity(0.35),
+              size: 140,
+            ),
           ),
           Positioned(
             top: 100,
             right: -20,
-            child: _Blob(color: const Color(0xFF818CF8).withOpacity(0.25), size: 120),
+            child: _Blob(
+              color: const Color(0xFF818CF8).withOpacity(0.25),
+              size: 120,
+            ),
           ),
           Positioned(
             bottom: -10,
             left: -10,
-            child: _Blob(color: const Color(0xFF60A5FA).withOpacity(0.20), size: 110),
+            child: _Blob(
+              color: const Color(0xFF60A5FA).withOpacity(0.20),
+              size: 110,
+            ),
           ),
         ],
       ),
@@ -490,7 +830,13 @@ class _Blob extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(size),
-        boxShadow: [BoxShadow(color: color, blurRadius: 60, spreadRadius: 10)],
+        boxShadow: [
+          BoxShadow(
+            color: color,
+            blurRadius: 60,
+            spreadRadius: 10,
+          ),
+        ],
       ),
     );
   }

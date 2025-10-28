@@ -1,101 +1,511 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
+import '../../../core/models/order_model.dart';
+import '../providers/order_provider.dart';
 
-class OrderDetailScreen extends StatelessWidget {
-  const OrderDetailScreen({super.key});
+class OrderDetailScreen extends StatefulWidget {
+  final String orderId;
+
+  const OrderDetailScreen({
+    super.key,
+    required this.orderId,
+  });
+
+  @override
+  State<OrderDetailScreen> createState() => _OrderDetailScreenState();
+}
+
+class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<OrderProvider>().fetchOrderById(widget.orderId);
+      }
+    });
+  }
+
+  String _formatDate(DateTime date) {
+    return DateFormat('d MMM, yyyy').format(date);
+  }
+
+  String _formatTime(DateTime date) {
+    return DateFormat('h:mm a').format(date);
+  }
+
+  Color _statusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'ongoing':
+      case 'pending':
+        return const Color(0xFF2563EB);
+      case 'completed':
+        return const Color(0xFF10B981);
+      case 'cancelled':
+        return const Color(0xFFEF4444);
+      default:
+        return const Color(0xFF6B7280);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final order = {
-      'status': 'Cancelled',
-      'orderId': '20250711976480016',
-      'pickupSlot': '11th Jul, 12:00 PM',
-      'payment': 'Cash',
-      'company': 'Maruti Suzuki',
-      'model': 'Swift',
-      'fuel': 'Petrol',
-      'regNo': 'HSWIFTP7814335905',
-      'image':
-      'https://imgs.search.brave.com/NesI6hLIkYvbS6OGVlFtdPCMX8psVeSi9DP9vIJMNuM/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9kMWh2/N2VlOTV6ZnQxaS5j/bG91ZGZyb250Lm5l/dC9jdXN0b20vYmxv/Zy1wb3N0L3N0YW5k/YXJkL2hvbmRhLWNp/dHktcy1jdnQtY2Fy/LXJldmlldy02MjAy/MzI3NjVlZjQxLmpw/Zw',
-      'itemTotal': 3098,
-      'warrantyFee': 99,
-      'grandTotal': 3197
-    };
-
     return Scaffold(
       backgroundColor: Colors.grey[100],
       appBar: AppBar(
         backgroundColor: Colors.white,
-        elevation: 6,
-        shadowColor: Colors.black87,
+        elevation: 2,
+        shadowColor: Colors.black12,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Order Details', style: TextStyle(color: Colors.black)),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            SizedBox(height: 15),
-            _buildSectionCard([
-              _buildDetailRow('Order Status', order['status'] as String, color: Colors.orange),
-              _buildDashedDivider(),
-              _buildDetailRow('Order Id', order['orderId'] as String),
-              _buildDetailRow('Pickup Slot', order['pickupSlot'] as String),
-              _buildDetailRow('Payment Method', order['payment'] as String, bold: true),
-            ]),
-            const SizedBox(height: 15),
-            _buildCarCard(order),
-            const SizedBox(height: 15),
-            _buildBillSummary(order),
-            const SizedBox(height: 20),
-            _buildFaqSection(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(String title, String? value,
-      {Color? color, bool bold = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Text(title,
-              style: const TextStyle(fontSize: 14, color: Colors.black87)),
-          const Spacer(),
-          Text(
-            value ?? '',
-            style: TextStyle(
-              fontSize: 14,
-              color: color ?? Colors.black,
-              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-            ),
+        title: const Text(
+          'Order Details',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: Colors.black87,
           ),
-        ],
+        ),
+        centerTitle: true,
       ),
-    );
-  }
+      body: Consumer<OrderProvider>(
+        builder: (context, orderProvider, child) {
+          // Loading State
+          if (orderProvider.isLoading && orderProvider.selectedOrder == null) {
+            return const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(color: Colors.red),
+                  SizedBox(height: 16),
+                  Text(
+                    'Loading order details...',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black54,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
 
-  Widget _buildDashedDivider() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final dashWidth = 6.0;
-          final dashCount = (constraints.constrainWidth() / (2 * dashWidth)).floor();
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(
-              dashCount,
-                  (_) => SizedBox(
-                width: dashWidth,
-                height: 1,
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(color: Colors.grey),
+          // Error State
+          if (orderProvider.errorMessage != null && orderProvider.selectedOrder == null) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.red.shade200),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(Icons.error_outline,
+                              size: 56, color: Colors.red.shade600),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Failed to Load Order',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.red.shade700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            orderProvider.errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.red.shade600,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          ElevatedButton.icon(
+                            onPressed: () {
+                              orderProvider.clearError();
+                              orderProvider.fetchOrderById(widget.orderId);
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.red,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 24, vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+            );
+          }
+
+          // No Data State
+          if (orderProvider.selectedOrder == null) {
+            return const Center(
+              child: Text('Order not found'),
+            );
+          }
+
+          final order = orderProvider.selectedOrder!;
+          final statusColor = _statusColor(order.status);
+
+          return SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Status Card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.08),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: statusColor.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            order.status.toLowerCase() == 'completed'
+                                ? Icons.check_circle
+                                : order.status.toLowerCase() == 'cancelled'
+                                ? Icons.cancel
+                                : Icons.access_time,
+                            size: 48,
+                            color: statusColor,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          order.status.toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: statusColor,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Order ID: ${order.id}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Vehicle Details Card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.08),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.directions_car, color: Colors.red),
+                            SizedBox(width: 8),
+                            Text(
+                              'Vehicle Details',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        if (order.car != null) ...[
+                          _DetailRow(
+                            label: 'Brand',
+                            value: order.car!.brandName,
+                          ),
+                          _DetailRow(
+                            label: 'Model',
+                            value: order.car!.modelName,
+                          ),
+                          _DetailRow(
+                            label: 'Fuel Type',
+                            value: order.car!.fuel,
+                          ),
+                          if (order.car!.registrationNumber != null)
+                            _DetailRow(
+                              label: 'Registration',
+                              value: order.car!.registrationNumber!,
+                            ),
+                        ] else
+                          const Text(
+                            'Vehicle details not available',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Service Details Card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.08),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.build, color: Colors.red),
+                            SizedBox(width: 8),
+                            Text(
+                              'Service Details',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        if (order.services.isNotEmpty) ...[
+                          ...order.services.map((service) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.check_circle,
+                                    size: 18, color: Colors.green),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    service,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )),
+                        ] else
+                          const Text(
+                            'No services listed',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        const SizedBox(height: 16),
+                        _DetailRow(
+                          label: 'Booking Date',
+                          value: _formatDate(order.bookingDate),
+                        ),
+                        if (order.pickupSlot != null)
+                          _DetailRow(
+                            label: 'Pickup Slot',
+                            value: order.pickupSlot!,
+                          ),
+                        _DetailRow(
+                          label: 'Payment Method',
+                          value: order.paymentMethod.toUpperCase(),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Price Breakdown Card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.08),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.receipt_long, color: Colors.red),
+                            SizedBox(width: 8),
+                            Text(
+                              'Price Breakdown',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        _PriceRow(
+                          label: 'Item Total',
+                          value: '₹${order.itemTotal.toStringAsFixed(0)}',
+                        ),
+                        _PriceRow(
+                          label: 'Warranty Fee',
+                          value: '₹${order.warrantyFee.toStringAsFixed(0)}',
+                        ),
+                        if (order.discount > 0)
+                          _PriceRow(
+                            label: 'Discount',
+                            value: '-₹${order.discount.toStringAsFixed(0)}',
+                            isDiscount: true,
+                          ),
+                        const Divider(height: 24),
+                        _PriceRow(
+                          label: 'Grand Total',
+                          value: '₹${order.grandTotal.toStringAsFixed(0)}',
+                          isTotal: true,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // Cancel Button (only if order is ongoing/pending)
+                  if (order.status.toLowerCase() == 'ongoing' ||
+                      order.status.toLowerCase() == 'pending')
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: orderProvider.isLoading
+                            ? null
+                            : () async {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: const Text('Cancel Order'),
+                              content: const Text(
+                                'Are you sure you want to cancel this order?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
+                                  child: const Text('No'),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, true),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.red,
+                                  ),
+                                  child: const Text('Yes, Cancel'),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (confirmed == true && mounted) {
+                            try {
+                              await orderProvider
+                                  .cancelOrder(widget.orderId);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'Order cancelled successfully'),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        'Failed to cancel: ${e.toString()}'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Colors.red, width: 2),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text(
+                          'CANCEL ORDER',
+                          style: TextStyle(
+                            color: Colors.red,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           );
@@ -103,102 +513,86 @@ class OrderDetailScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildSectionCard(List<Widget> children) {
-    return Material(
-      elevation: 6,
-      shadowColor: Colors.black12,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey[400]!, width: 1),
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(children: children),
-      ),
-    );
-  }
+/* -------------------- Helper Widgets -------------------- */
 
-  Widget _buildCarCard(Map<String, dynamic> order) {
-    return Material(
-      elevation: 6,
-      shadowColor: Colors.black12,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey[400]!, width: 1),
-          borderRadius: BorderRadius.circular(12),
-          color: Colors.white,
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(50),
-              child: Image.network(order['image'], height: 50, width: 50, fit: BoxFit.cover),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${order['company']} ${order['model']}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, color: Colors.red)),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      const Icon(Icons.local_gas_station, size: 14),
-                      const SizedBox(width: 4),
-                      Text(order['fuel']),
-                      const SizedBox(width: 12),
-                      const Icon(Icons.car_repair, size: 14),
-                      const SizedBox(width: 4),
-                      Text(order['regNo']),
-                    ],
-                  ),
-                ],
+class _DetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _DetailRow({
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.grey,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ],
-        ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _buildBillSummary(Map<String, dynamic> order) {
-    return _buildSectionCard([
-      const Align(
-        alignment: Alignment.centerLeft,
-        child: Text('Bill Summary',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-      ),
-      const SizedBox(height: 12),
-      _buildDetailRow('Item Total (Incl. of taxes)', '₹ ${order['itemTotal']}'),
-      _buildDetailRow('Coupon Discount', '₹ 0'),
-      _buildDetailRow('GoApp Money', '₹ 0'),
-      _buildDetailRow('Safety & Warranty Fees', '+ ₹ ${order['warrantyFee']}'),
-      _buildDetailRow('Order Total', '₹ ${order['grandTotal']}'),
-      _buildDetailRow('Already Paid', '₹ 0', color: Colors.green),
-      const Divider(height: 24),
-      _buildDetailRow('Grand Total', '₹ ${order['grandTotal']}', bold: true),
-    ]);
-  }
+class _PriceRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool isTotal;
+  final bool isDiscount;
 
-  Widget _buildFaqSection() {
-    return Material(
-      elevation: 3,
-      borderRadius: BorderRadius.circular(12),
-      child: ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 16),
-        childrenPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        title: const Text('Frequently Asked Questions',
-            style: TextStyle(fontWeight: FontWeight.bold)),
-        children: const [
+  const _PriceRow({
+    required this.label,
+    required this.value,
+    this.isTotal = false,
+    this.isDiscount = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
           Text(
-              "Q: What if the service is delayed?\nA: You can track your order or contact support.\n\nQ: Can I reschedule my pickup?\nA: Yes, use the order tracking screen to reschedule."),
+            label,
+            style: TextStyle(
+              fontSize: isTotal ? 16 : 14,
+              fontWeight: isTotal ? FontWeight.w800 : FontWeight.w600,
+              color: isDiscount ? Colors.green : Colors.black87,
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: isTotal ? 18 : 14,
+              fontWeight: isTotal ? FontWeight.w900 : FontWeight.w700,
+              color: isDiscount ? Colors.green : Colors.black87,
+            ),
+          ),
         ],
       ),
     );

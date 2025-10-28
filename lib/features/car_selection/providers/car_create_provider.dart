@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../../../core/services/api_client.dart';
 import '../../../core/services/car_service.dart';
 import '../../auth/controllers/auth_provider.dart';
 
 class CarCreateProvider extends ChangeNotifier {
-  final CarService _svc = CarService();
+  late final CarService _svc;
   final AuthProvider auth;
 
-  CarCreateProvider({required this.auth});
+  CarCreateProvider({required this.auth}) {
+    _svc = CarService(ApiClient(http.Client(), auth));
+  }
 
   bool _loading = false;
   String? _error;
@@ -16,7 +20,7 @@ class CarCreateProvider extends ChangeNotifier {
   String? get error => _error;
   Map<String, dynamic>? get lastResponse => _lastResponse;
 
-  Future<void> createCar({
+  Future<Map<String, dynamic>> createCar({
     required String brandId,
     required String carModelId,
     required String transmission,
@@ -28,20 +32,29 @@ class CarCreateProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      print('Creating car with brandId: $brandId, modelId: $carModelId');
       final res = await _svc.createCar(
         brandId: brandId,
         carModelId: carModelId,
         transmission: transmission,
         fuel: fuel,
-        accessToken: auth.accessToken, // attach if needed later
       );
       _lastResponse = res;
-    } catch (e) {
+      print('Car created successfully: $res');
+      return res;
+    } catch (e, stackTrace) {
+      print('Error creating car: $e');
+      print('Stack trace: $stackTrace');
       _error = e.toString();
       rethrow;
     } finally {
       _loading = false;
       notifyListeners();
     }
+  }
+
+  void clearError() {
+    _error = null;
+    notifyListeners();
   }
 }

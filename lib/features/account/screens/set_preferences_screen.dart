@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/profile_provider.dart';
 
 class SetPreferencesScreen extends StatefulWidget {
   const SetPreferencesScreen({super.key});
@@ -10,10 +12,46 @@ class SetPreferencesScreen extends StatefulWidget {
 class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
   String fulfillmentMode = 'Pickup';
   String returnOldParts = 'No';
-
-  // UI-only toggles (safe to keep purely visual)
   bool callBeforePickup = true;
   bool notifyOnStatusChange = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchPreferences();
+  }
+
+  Future<void> _fetchPreferences() async {
+    try {
+      final prefs = await context.read<ProfileProvider>().fetchPreferences();
+      setState(() {
+        fulfillmentMode = prefs['fulfillmentMode'] ?? 'Pickup';
+        returnOldParts = prefs['returnOldParts'] ?? 'No';
+        callBeforePickup = prefs['callBeforePickup'] ?? true;
+        notifyOnStatusChange = prefs['notifyOnStatusChange'] ?? true;
+      });
+    } catch (e) {
+      // Handle error
+    }
+  }
+
+  Future<void> _savePreferences() async {
+    try {
+      await context.read<ProfileProvider>().updatePreferences({
+        'fulfillmentMode': fulfillmentMode,
+        'returnOldParts': returnOldParts,
+        'callBeforePickup': callBeforePickup,
+        'notifyOnStatusChange': notifyOnStatusChange,
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Preferences updated')),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to update preferences: ${e.toString()}')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +70,6 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
           Positioned(top: -70, left: -70, child: _blob(180, Colors.red.withOpacity(0.12))),
           Positioned(bottom: -90, right: -60, child: _blob(200, Colors.orange.withOpacity(0.10))),
           Positioned(bottom: 180, left: -90, child: _blob(160, Colors.blue.withOpacity(0.08))),
-
           // Gradient wash
           Positioned.fill(
             child: IgnorePointer(
@@ -47,14 +84,12 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
               ),
             ),
           ),
-
           // Content
           SingleChildScrollView(
             padding: const EdgeInsets.only(bottom: 24),
             child: Column(
               children: [
                 const SizedBox(height: 12),
-
                 // Fulfillment mode
                 _sectionHeader(icon: Icons.local_shipping_outlined, title: 'Preferred Fulfilment'),
                 _card(
@@ -75,7 +110,6 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
                     ),
                   ),
                 ),
-
                 // Preferred Engine Oil
                 _sectionHeader(icon: Icons.opacity, title: 'Preferred Engine Oil'),
                 _card(
@@ -103,7 +137,6 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
                     ),
                   ),
                 ),
-
                 // Preferred Delivery Address
                 _sectionHeader(icon: Icons.home_outlined, title: 'Preferred Delivery Address'),
                 _card(
@@ -130,7 +163,6 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
                     ),
                   ),
                 ),
-
                 // Return Old Spare Parts
                 _sectionHeader(icon: Icons.assignment_outlined, title: 'Return Old Spare Parts Post Service'),
                 _card(
@@ -171,7 +203,6 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
                     ),
                   ),
                 ),
-
                 // Notifications (UI-only)
                 _sectionHeader(icon: Icons.notifications_active_outlined, title: 'Notifications'),
                 _card(
@@ -195,9 +226,7 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 18),
-
                 // Save preferences button (UI only)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -205,12 +234,7 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
                     width: double.infinity,
                     height: 52,
                     child: ElevatedButton(
-                      onPressed: () {
-                        // purely visual feedback
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Preferences updated')),
-                        );
-                      },
+                      onPressed: _savePreferences,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.red,
                         foregroundColor: Colors.white,
@@ -222,7 +246,6 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 28),
               ],
             ),
@@ -296,12 +319,10 @@ class _SetPreferencesScreenState extends State<SetPreferencesScreen> {
 }
 
 /* -------------------- Sub-widgets (UI-only) -------------------- */
-
 class _SegmentedPills<T> extends StatelessWidget {
   final T value;
   final List<T> items;
   final ValueChanged<T> onChanged;
-
   const _SegmentedPills({required this.value, required this.items, required this.onChanged});
 
   @override
@@ -343,7 +364,6 @@ class _RadioChip<T> extends StatelessWidget {
   final T value;
   final T? groupValue;
   final ValueChanged<T?> onChanged;
-
   const _RadioChip({
     required this.title,
     required this.value,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../controllers/auth_provider.dart';
 import '../../car_selection/screens/car_company_screen.dart';
+import '../../home/screens/home_main_screen.dart';
 import '../screens/login_screen.dart';
 
 class AuthWrapper extends StatefulWidget {
@@ -21,22 +22,72 @@ class _AuthWrapperState extends State<AuthWrapper> {
   }
 
   Future<void> _checkAuthStatus() async {
-    await context.read<AuthProvider>().tryAutoLogin();
-    setState(() => _isLoading = false);
+    try {
+      await context.read<AuthProvider>().tryAutoLogin();
+    } catch (e) {
+      // Handle any auto-login errors silently
+      debugPrint('Auto-login error: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xFFF7F9FF), Color(0xFFFFFFFF)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+          ),
+          child: const Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CircularProgressIndicator(
+                  color: Colors.red,
+                  strokeWidth: 3,
+                ),
+                SizedBox(height: 20),
+                Text(
+                  'Loading...',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black54,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
 
-    final isLoggedIn = context.watch<AuthProvider>().isLoggedIn;
+    return Consumer<AuthProvider>(
+      builder: (context, auth, child) {
+        if (auth.isLoggedIn) {
+          // Check if user has car information
+          final hasCar = auth.user?.car != null && auth.user!.car!.isNotEmpty;
 
-    return isLoggedIn
-        ? const CarCompanyScreen() // If already logged in
-        : const LoginScreen();     // If not logged in
+          if (hasCar) {
+            return const HomeMainScreen();
+          } else {
+            return const CarCompanyScreen();
+          }
+        } else {
+          return const LoginScreen();
+        }
+      },
+    );
   }
 }
