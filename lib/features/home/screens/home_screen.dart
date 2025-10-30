@@ -18,9 +18,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Position? currentPosition;
 
   final List<String> dummyBanners = [
-    'https://via.placeholder.com/400x200.png?text=Car+Service+Special',
-    'https://via.placeholder.com/400x200.png?text=Premium+Maintenance',
-    'https://via.placeholder.com/400x200.png?text=Free+Pickup+Drop',
+    'https://carcareclinic.co.za/wp-content/uploads/2025/08/CCC-special-SUV-RANGE-CAR-CARDS-NEW-JULY-2025-main-temp-GAUTENG.png',
+    'https://carcareclinic.co.za/wp-content/uploads/2025/08/CCC-special-SUV-RANGE-CAR-CARDS-NEW-JULY-2025-main-temp-GAUTENG.png',
+    'https://carcareclinic.co.za/wp-content/uploads/2025/08/CCC-special-SUV-RANGE-CAR-CARDS-NEW-JULY-2025-main-temp-GAUTENG.png',
   ];
 
   @override

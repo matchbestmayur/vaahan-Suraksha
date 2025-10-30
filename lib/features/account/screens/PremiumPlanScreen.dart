@@ -1,10 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../account/providers/subscription_provider.dart';
-import '../../../core/models/subscription_plan.dart';
-import '../../auth/controllers/auth_provider.dart';
+import 'package:vaahansuraksha/core/models/plan_model.dart';
+import 'package:vaahansuraksha/core/models/subscription_plan.dart';
 import '../../home/providers/service_provider.dart';
-import '../../../core/models/service_model.dart';
+
+// --- Color Palette based on User Instructions (Dark/Noir Theme with Indigo Accent) ---
+// Primary Background (zinc-950/black)
+const Color _kBackgroundColor = Color(0xFF09090B); // Near-black, same as zinc-950 in Tailwind
+// Card/Component Background (zinc-900)
+const Color _kCardColor = Color(0xFF18181B);
+// Border/UI Elements (zinc-800 - used for subtle divider/border)
+const Color _kBorderColor = Color(0xFF27272A);
+// Primary Accent Color: Indigo
+const Color _kPrimaryAccent = Color(0xFF4F46E5); // Indigo-600
+// Success/Validation: Green
+const Color _kSuccessColor = Color(0xFF10B981); // Emerald-500
+// Informational Badges/Stats: Blue (kept existing blue color as it's for 'info')
+const Color _kInfoColor = Color(0xFF3B82F6); // Blue-500
+// Warning/Limit: Orange (kept existing orange for limits)
+const Color _kWarningColor = Color(0xFFF97316); // Orange-600
+
+// Text Colors
+const Color _kPrimaryText = Colors.white;
+const Color _kSecondaryText = Color(0xFFA1A1AA); // zinc-400
+const Color _kTertiaryText = Color(0xFF52525B); // zinc-600
+
+// ----------------------------------------------------------------------------------
 
 class PremiumPlanScreen extends StatefulWidget {
   const PremiumPlanScreen({super.key});
@@ -19,36 +40,38 @@ class _PremiumPlanScreenState extends State<PremiumPlanScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => context.read<SubscriptionProvider>().loadPlans());
-    // Also load subscription and one-time services to show professional cards
     Future.microtask(() {
       final sp = context.read<ServiceProvider>();
-      sp.loadSubscriptionServices();
-      sp.loadOneTimeServices();
+      sp.loadSubscriptionServices(); // Load subscription plans
+      sp.loadOneTimeServices(); // Load one-time plans
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<SubscriptionProvider>();
-    final size = MediaQuery.of(context).size;
-    final isWide = size.width >= 700;
+    final serviceProvider = context.watch<ServiceProvider>();
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      backgroundColor: Colors.white,
+      // Apply dark background
+      backgroundColor: _kBackgroundColor,
       appBar: AppBar(
         elevation: 0,
         backgroundColor: Colors.transparent,
-        foregroundColor: Colors.black,
+        // Set foreground/text color to white
+        foregroundColor: _kPrimaryText,
         centerTitle: true,
         title: const Text(
-          "Premium Plan",
+          "Premium Plans",
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
           IconButton(
-            onPressed: () => provider.loadPlans(),
+            onPressed: () {
+              final sp = context.read<ServiceProvider>();
+              sp.loadSubscriptionServices();
+              sp.loadOneTimeServices();
+            },
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh plans',
           ),
@@ -64,65 +87,31 @@ class _PremiumPlanScreenState extends State<PremiumPlanScreen> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const _HeaderHero(),
-
                   const SizedBox(height: 16),
 
-                  // Segmented toggle (visual only)
+                  // Segmented toggle
                   _SegmentedToggle(
                     useMonthlyPrice: _useMonthlyPrice,
                     onChanged: (v) => setState(() => _useMonthlyPrice = v),
                   ),
-
                   const SizedBox(height: 20),
 
-                  // States (unchanged logic)
-                  if (provider.isLoading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 32),
-                      child: _LoadingSkeleton(),
-                    )
-                  else if (provider.error != null)
-                    _ErrorState(
-                      message: provider.error!,
-                      onRetry: () => provider.loadPlans(),
-                    )
-                  else if (provider.plans.isEmpty)
-                      const _EmptyState()
-                    else
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 240),
-                        switchInCurve: Curves.easeOut,
-                        switchOutCurve: Curves.easeIn,
-                        child: _PlanWrap(
-                          key: ValueKey(_useMonthlyPrice),
-                          isWide: isWide,
-                          children: provider.plans
-                              .asMap()
-                              .entries
-                              .map((entry) => _PlanCard(
-                            plan: entry.value,
-                            index: entry.key,
-                            isMonthly: _useMonthlyPrice,
-                          ))
-                              .toList(),
-                        ),
-                      ),
-
-                  const SizedBox(height: 24),
-
-                  // Professional services (Subscription)
-                  _ServiceSection(
-                    title: 'Included Subscription Services',
-                    services: context.watch<ServiceProvider>().subscriptionServices,
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Professional services (One-time)
-                  _ServiceSection(
-                    title: 'One-time Services',
-                    services: context.watch<ServiceProvider>().oneTimeServices,
-                  ),
+                  // Show plans based on toggle
+                  if (_useMonthlyPrice) ...[
+                    // Monthly/Subscription Plans
+                    _SubscriptionPlansSection(
+                      title: 'Monthly Subscription Plans',
+                      plans: serviceProvider.subscriptionServices ?? [],
+                      isLoading: serviceProvider.isLoading,
+                    ),
+                  ] else ...[
+                    // One-time Plans
+                    _OneTimePlansSection(
+                      title: 'One-time Service Plans',
+                      plans: serviceProvider.oneTimeServices ?? [],
+                      isLoading: serviceProvider.isLoading,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -140,34 +129,35 @@ class _BackgroundBlobs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Replaced light background and blue blobs with darker colors and indigo accent
     return IgnorePointer(
       child: Stack(
         children: [
-          // soft gradient wash
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [Color(0xFFF7F9FF), Color(0xFFFFFFFF)],
+                // Dark background gradient for smooth transition
+                colors: [_kBackgroundColor, _kBackgroundColor],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
             ),
           ),
-          // blurred blobs
+          // Blobs using the primary indigo accent color
           Positioned(
             top: -40,
             left: -30,
-            child: _Blob(color: const Color(0xFF93C5FD).withOpacity(0.35), size: 160),
+            child: _Blob(color: _kPrimaryAccent.withOpacity(0.35), size: 160),
           ),
           Positioned(
             top: 110,
             right: -30,
-            child: _Blob(color: const Color(0xFF818CF8).withOpacity(0.25), size: 140),
+            child: _Blob(color: _kPrimaryAccent.withOpacity(0.25), size: 140),
           ),
           Positioned(
             bottom: -20,
             left: -20,
-            child: _Blob(color: const Color(0xFF60A5FA).withOpacity(0.20), size: 120),
+            child: _Blob(color: _kPrimaryAccent.withOpacity(0.20), size: 120),
           ),
         ],
       ),
@@ -183,7 +173,8 @@ class _Blob extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: size, height: size,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(size),
@@ -203,31 +194,37 @@ class _HeaderHero extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFEEF2FF), Color(0xFFE0EAFF)],
-          begin: Alignment.topLeft, end: Alignment.bottomRight,
-        ),
+        // Darkened gradient for header background
+        color: _kCardColor,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFF93C5FD).withOpacity(0.35)),
+        // Darkened border using zinc-800
+        border: Border.all(color: _kBorderColor),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withOpacity(0.3),
             blurRadius: 18,
             offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: const Column(
+      child: Column(
         children: [
           Text(
             'Choose your plan',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: -0.2),
+            style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.2,
+                color: _kPrimaryText), // Primary text color
             textAlign: TextAlign.center,
           ),
-          SizedBox(height: 6),
+          const SizedBox(height: 6),
           Text(
             'Get FREE roadside breakdown assistance with any plan',
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: Color(0xFF4338CA)),
+            style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+                color: _kPrimaryAccent), // Accent color
             textAlign: TextAlign.center,
           ),
         ],
@@ -249,10 +246,13 @@ class _SegmentedToggle extends StatelessWidget {
       height: 44,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _kCardColor, // Card background color
         borderRadius: BorderRadius.circular(14),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 16, offset: const Offset(0, 8))],
-        border: Border.all(color: Colors.black.withOpacity(0.06)),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withOpacity(0.2), blurRadius: 16, offset: const Offset(0, 8))
+        ],
+        border: Border.all(color: _kBorderColor), // Border/UI color
       ),
       child: Stack(
         children: [
@@ -261,10 +261,10 @@ class _SegmentedToggle extends StatelessWidget {
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOut,
             child: Container(
-              width: (MediaQuery.of(context).size.width - 16 - 16 - 8) / 2, // rough width under padding
+              width: (MediaQuery.of(context).size.width - 16 - 16 - 8) / 2,
               constraints: const BoxConstraints(maxWidth: 170, minWidth: 120),
               decoration: BoxDecoration(
-                color: const Color(0xFF111827),
+                color: _kPrimaryAccent, // Accent color for the active segment
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
@@ -280,7 +280,8 @@ class _SegmentedToggle extends StatelessWidget {
                       'One-time',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: useMonthlyPrice ? Colors.black87 : Colors.white,
+                        // Text color changes based on active state
+                        color: useMonthlyPrice ? _kSecondaryText : _kPrimaryText,
                       ),
                     ),
                   ),
@@ -295,7 +296,8 @@ class _SegmentedToggle extends StatelessWidget {
                       'Monthly',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: useMonthlyPrice ? Colors.white : Colors.black87,
+                        // Text color changes based on active state
+                        color: useMonthlyPrice ? _kPrimaryText : _kSecondaryText,
                       ),
                     ),
                   ),
@@ -309,531 +311,855 @@ class _SegmentedToggle extends StatelessWidget {
   }
 }
 
-/* -------------------- Plan Grid/Wrap -------------------- */
+/* -------------------- One-Time Plans Section -------------------- */
 
-class _PlanWrap extends StatelessWidget {
-  final List<Widget> children;
-  final bool isWide;
-  const _PlanWrap({super.key, required this.children, required this.isWide});
+class _OneTimePlansSection extends StatelessWidget {
+  final String title;
+  final List<PlanModel> plans;
+  final bool isLoading;
 
-  @override
-  Widget build(BuildContext context) {
-    if (!isWide) {
-      // single-column list on phones
-      return Column(
-        children: children
-            .map((w) => Padding(padding: const EdgeInsets.only(bottom: 14), child: w))
-            .toList(),
-      );
-    }
-    // 2-column wrap on tablets/large
-    return Wrap(
-      spacing: 14,
-      runSpacing: 14,
-      alignment: WrapAlignment.center,
-      children: children
-          .map((w) => ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520, minWidth: 360),
-        child: w,
-      ))
-          .toList(),
-    );
-  }
-}
-
-/* -------------------- Plan Card -------------------- */
-
-class _PlanCard extends StatefulWidget {
-  final SubscriptionPlan plan;
-  final int index;
-  final bool isMonthly;
-
-  const _PlanCard({
-    required this.plan,
-    required this.index,
-    required this.isMonthly,
+  const _OneTimePlansSection({
+    required this.title,
+    required this.plans,
+    required this.isLoading,
   });
 
   @override
-  State<_PlanCard> createState() => _PlanCardState();
-}
-
-class _PlanCardState extends State<_PlanCard> {
-  bool _pressed = false;
-
-  Future<void> _handlePlanSelection(BuildContext context, SubscriptionPlan plan) async {
-    final authProvider = context.read<AuthProvider>();
-    final subscriptionProvider = context.read<SubscriptionProvider>();
-    
-    // Check if user is logged in
-    if (!authProvider.isLoggedIn || authProvider.user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please log in to subscribe to a plan'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    // Show confirmation dialog
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Subscribe to ${plan.name}?'),
-        content: Text('Are you sure you want to subscribe to the ${plan.name} plan?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Subscribe'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    try {
-      // Show loading indicator
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => const Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
-
-      // Subscribe to the plan
-      await subscriptionProvider.subscribeToPlan(
-        userId: authProvider.user!.id,
-        planId: plan.id,
-        accessToken: authProvider.accessToken,
-      );
-
-      // Close loading dialog
-      Navigator.of(context).pop();
-
-      // Show success message
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Successfully subscribed to ${plan.name}!'),
-          backgroundColor: Colors.green,
-        ),
-      );
-
-      // Navigate back or to a success screen
-      Navigator.of(context).pop();
-
-    } catch (e) {
-      // Close loading dialog if it's still open
-      if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
-      }
-
-      // Show error message
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to subscribe: ${e.toString()}'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final plan = widget.plan;
-
-    // --- pricing selection (same logic as original) ---
-    final durations = plan.pricing.keys.toList()
-      ..sort((a, b) =>
-      int.tryParse(a)?.compareTo(int.tryParse(b) ?? 0) ??
-          a.compareTo(b));
-    final selectedKey = durations.isNotEmpty ? durations.first : null;
-    final price = selectedKey != null ? plan.pricing[selectedKey]! : null;
-
-    final showPrice =
-    widget.isMonthly ? (price?.monthlyPrice ?? 0) : (price?.oneTimePrice ?? 0);
-
-    final periodLabel = widget.isMonthly
-        ? 'per month'
-        : '${plan.duration} ${plan.durationUnit}${plan.duration > 1 ? 's' : ''}';
-
-    // --- palette & badges (UI-only) ---
-    final nameLower = plan.name.toLowerCase();
-    final Color accent = nameLower.contains('premium')
-        ? const Color(0xFF4338CA)
-        : nameLower.contains('standard')
-        ? const Color(0xFF2563EB)
-        : const Color(0xFF6B7280);
-
-    final bool isRecommended = nameLower.contains('standard');
-    final bool isPremium = nameLower.contains('premium');
-
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTap: () => _handlePlanSelection(context, plan),
-      child: AnimatedScale(
-        duration: const Duration(milliseconds: 120),
-        scale: _pressed ? 0.985 : 1.0,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: Colors.white.withOpacity(0.9),
-            border: Border.all(color: accent.withOpacity(0.14), width: 1),
-            boxShadow: [
-              BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 18, offset: const Offset(0, 10)),
-            ],
-          ),
-          child: Stack(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Row(
             children: [
-              // top accent strip
-              Positioned.fill(
-                top: 0,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: Container(
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: accent,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-                    ),
-                  ),
-                ),
-              ),
-              if (isRecommended)
-                Positioned(
-                  right: 12,
-                  top: 12,
-                  child: _Ribbon(label: 'RECOMMENDED', color: accent),
-                ),
-              if (isPremium)
-                Positioned(
-                  left: 12,
-                  top: 10,
-                  child: Row(
-                    children: [
-                      Icon(Icons.workspace_premium, color: accent, size: 20),
-                      const SizedBox(width: 6),
-                      const Text(
-                        'Premium',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ],
-                  ),
-                ),
-
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    _PlanBadge(name: plan.name, color: accent),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          // Price
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              const Text('₹', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                              const SizedBox(width: 2),
-                              Text(
-                                '$showPrice',
-                                style: const TextStyle(
-                                    fontSize: 36, height: 1, fontWeight: FontWeight.w900, letterSpacing: -0.5),
-                              ),
-                              const SizedBox(width: 6),
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 2),
-                                child: Text(
-                                  periodLabel,
-                                  style: TextStyle(fontSize: 12, color: Colors.black.withOpacity(0.7)),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 10),
-
-                          // Feature bullets (only from existing fields)
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              _FeatureRow(text: 'Roadside assistance included'),
-                              if (plan.services.isNotEmpty)
-                                _FeatureRow(text: 'Includes ${plan.services.length} services'),
-                              if (plan.limit != null)
-                                _FeatureRow(text: 'Usage limit: ${plan.limit}'),
-                              if (isPremium) _FeatureRow(text: 'Priority support'),
-                            ],
-                          ),
-
-                          const SizedBox(height: 12),
-
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: ElevatedButton(
-                              onPressed: () => _handlePlanSelection(context, plan),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: accent,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 18),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              ),
-                              child: const Text(
-                                'CHOOSE PLAN',
-                                style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.3),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              // Use Orange for One-Time Plan icon
+              const Icon(Icons.card_giftcard, size: 20, color: _kWarningColor),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: _kPrimaryText),
               ),
             ],
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+
+        if (isLoading)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(32.0),
+              child: CircularProgressIndicator(
+                color: _kPrimaryAccent,
+              ),
+            ),
+          )
+        else if (plans.isEmpty)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32.0),
+              child: Column(
+                children: [
+                  const Icon(Icons.card_giftcard_outlined, size: 64, color: _kSecondaryText),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'No one-time plans available',
+                    style: TextStyle(fontSize: 16, color: _kSecondaryText),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: plans.map((plan) => _OneTimePlanCard(plan: plan)).toList(),
+          ),
+      ],
     );
   }
 }
 
-/* -------------------- Small UI pieces -------------------- */
+/* -------------------- Subscription Plans Section -------------------- */
 
-class _Ribbon extends StatelessWidget {
-  final String label;
-  final Color color;
-  const _Ribbon({required this.label, required this.color});
+class _SubscriptionPlansSection extends StatelessWidget {
+  final String title;
+  final List<SubscriptionPlan> plans;
+  final bool isLoading;
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 0.4),
-      ),
-    );
-  }
-}
-
-class _PlanBadge extends StatelessWidget {
-  final String name;
-  final Color color;
-
-  const _PlanBadge({required this.name, required this.color});
+  const _SubscriptionPlansSection({
+    required this.title,
+    required this.plans,
+    required this.isLoading,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 112,
-      height: 92,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [color.withOpacity(0.12), color.withOpacity(0.06)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.2)),
-      ),
-      child: Center(
-        child: Text(
-          name.toUpperCase(),
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.6,
-            color: Colors.black.withOpacity(0.85),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Row(
+            children: [
+              // Use Success Color for Subscription Plan icon
+              const Icon(Icons.subscriptions, size: 20, color: _kSuccessColor),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: _kPrimaryText),
+              ),
+            ],
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+
+        if (isLoading)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(32.0),
+              child: CircularProgressIndicator(
+                color: _kPrimaryAccent,
+              ),
+            ),
+          )
+        else if (plans.isEmpty)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32.0),
+              child: Column(
+                children: [
+                  const Icon(Icons.subscriptions_outlined, size: 64, color: _kSecondaryText),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'No subscription plans available',
+                    style: TextStyle(fontSize: 16, color: _kSecondaryText),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: plans.map((plan) => _SubscriptionPlanCard(plan: plan)).toList(),
+          ),
+      ],
     );
   }
 }
 
-class _FeatureRow extends StatelessWidget {
-  final String text;
-  const _FeatureRow({required this.text});
+/* -------------------- ONE-TIME PLAN CARD (Uses PlanModel) -------------------- */
+
+class _OneTimePlanCard extends StatelessWidget {
+  final PlanModel plan;
+
+  const _OneTimePlanCard({required this.plan});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.check_circle_outline, size: 18),
-          const SizedBox(width: 6),
-          Text(
-            text,
-            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+    // One-Time plan uses the Warning/Orange color as its main theme
+    return Container(
+      width: double.maxFinite,
+      constraints: const BoxConstraints(minWidth: 160, maxWidth: 200),
+      decoration: BoxDecoration(
+        color: _kCardColor, // Card background
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _kWarningColor.withOpacity(0.3), width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: _kWarningColor.withOpacity(0.1),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withOpacity(0.06)),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 16, offset: const Offset(0, 10))],
-      ),
-      child: const Column(
-        children: [
-          Icon(Icons.sentiment_dissatisfied_outlined, size: 48),
-          SizedBox(height: 8),
-          Text(
-            'No plans available at the moment.',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  final String message;
-  final VoidCallback? onRetry;
-  const _ErrorState({required this.message, this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF1F2),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFFECACA)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.error_outline, color: Colors.red),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  message,
-                  style: const TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-          if (onRetry != null) ...[
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: onRetry,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              child: const Text('Retry'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _LoadingSkeleton extends StatelessWidget {
-  const _LoadingSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    Widget bar({double h = 16, double w = 120}) => Container(
-      height: h,
-      width: w,
-      decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.06),
-        borderRadius: BorderRadius.circular(8),
-      ),
-    );
-
-    return Column(
-      children: List.generate(
-        3,
-            (i) => Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Container(
+          // Plan Header
+          Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 16, offset: const Offset(0, 8))],
+            decoration: const BoxDecoration(
+              // Gradient using Warning/Orange color
+              gradient: LinearGradient(
+                colors: [_kWarningColor, Color(0xFFFB923C)], // Darker orange to lighter orange
+              ),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                bar(h: 92, w: 112),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          bar(h: 24, w: 24),
-                          const SizedBox(width: 6),
-                          bar(h: 36, w: 80),
-                          const SizedBox(width: 6),
-                          bar(h: 16, w: 70),
-                        ],
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        plan.name,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: 8,
-                        runSpacing: -6,
-                        children: [
-                          bar(w: 120),
-                          bar(w: 160),
-                        ],
+                    ),
+                    if (plan.active)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _kSuccessColor, // Success color for ACTIVE badge
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'ACTIVE',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      Align(alignment: Alignment.centerRight, child: bar(h: 40, w: 140)),
-                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Plan ID: ${plan.id.substring(0, 8)}...',
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.8),
+                    fontSize: 10,
                   ),
                 ),
               ],
             ),
           ),
-        ),
+
+          // Plan Details
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Pricing Section
+                const Text(
+                  'Pricing Options',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: _kWarningColor, // Warning color text
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _kBackgroundColor, // Use background for inner block
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _kBorderColor), // Border/UI color
+                  ),
+                  child: Column(
+                    children: plan.allPricing.entries.map((entry) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                entry.key,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: _kSecondaryText, // Secondary text
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(
+                              '₹${entry.value}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w900,
+                                color: _kWarningColor, // Warning color
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // Services Included
+                if (plan.services.isNotEmpty) ...[
+                  const Text(
+                    'Included Services',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: _kWarningColor, // Warning color text
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _kSuccessColor.withOpacity(0.05), // Light tint of success color
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _kSuccessColor.withOpacity(0.2)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.check_circle, size: 14, color: _kSuccessColor),
+                            const SizedBox(width: 4),
+                             Text(
+                              '${plan.services.length} Services',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _kSuccessColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ...plan.services.take(3).map((service) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  '• ',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: _kSuccessColor,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    service.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: _kSecondaryText, // Secondary text color
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                        if (plan.services.length > 3)
+                           Padding(
+                            padding: EdgeInsets.only(top: 2),
+                            child: Text(
+                              '+ ${plan.services.length - 3} more',
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: _kTertiaryText, // Tertiary text color
+                                fontWeight: FontWeight.w600,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 12),
+
+                // Usage Limit
+                if (plan.limit != null)
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _kWarningColor.withOpacity(0.05), // Light tint of warning color
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _kWarningColor.withOpacity(0.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.repeat, size: 14, color: _kWarningColor),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Usage Limit: ${plan.limit} times',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _kWarningColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                const SizedBox(height: 12),
+
+                // Subscribe Button
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: plan.active
+                        ? () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Booking ${plan.name}...'),
+                          backgroundColor: _kWarningColor,
+                        ),
+                      );
+                    }
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _kWarningColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'BOOK NOW',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/* -------------------- SUBSCRIPTION PLAN CARD (Uses SubscriptionPlan) -------------------- */
+
+class _SubscriptionPlanCard extends StatelessWidget {
+  final SubscriptionPlan plan;
+
+  const _SubscriptionPlanCard({required this.plan});
+
+  @override
+  Widget build(BuildContext context) {
+    // Subscription plan uses the primary Indigo accent color as its main theme
+    return Container(
+      width: double.maxFinite,
+      constraints: const BoxConstraints(minWidth: 160, maxWidth: 200),
+      decoration: BoxDecoration(
+        color: _kCardColor, // Card background
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _kPrimaryAccent.withOpacity(0.3), width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: _kPrimaryAccent.withOpacity(0.1),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Plan Header
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: const BoxDecoration(
+              // Gradient using Primary Indigo accent color
+              gradient: LinearGradient(
+                colors: [_kPrimaryAccent, Color(0xFF6366F1)], // Darker indigo to lighter indigo
+              ),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        plan.name,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    if (plan.active)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'ACTIVE',
+                          style: TextStyle(
+                            color: _kPrimaryAccent, // Text color is accent color
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Plan ID: ${plan.id.substring(0, 8)}...',
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.9),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Plan Details
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Duration Info
+                if (plan.duration != null && plan.durationUnit != null)
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: _kPrimaryAccent.withOpacity(0.1), // Light tint of accent color
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.access_time, size: 14, color: _kPrimaryAccent),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Duration: ${plan.duration} ${plan.durationUnit}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: _kPrimaryAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Pricing Section
+                if (plan.allPricing.isNotEmpty) ...[
+                  const Text(
+                    'Pricing Options',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: _kPrimaryAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _kBackgroundColor, // Background color for inner block
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _kBorderColor), // Border/UI color
+                    ),
+                    child: Column(
+                      children: plan.allPricing.entries.map((entry) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${entry.key} months',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: _kSecondaryText, // Secondary text color
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '₹${entry.value}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900,
+                                  color: _kPrimaryAccent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ] else if (plan.basePrice != null) ...[
+                  const Text(
+                    'Price',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: _kPrimaryAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _kBackgroundColor, // Background color for inner block
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _kPrimaryAccent.withOpacity(0.3)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Base Price',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: _kTertiaryText, // Tertiary text color
+                          ),
+                        ),
+                        Text(
+                          '₹${plan.basePrice}',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: _kPrimaryAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 12),
+
+                // Services Included
+                if (plan.services.isNotEmpty) ...[
+                  const Text(
+                    'Included Services',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: _kPrimaryAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _kSuccessColor.withOpacity(0.05), // Success color tint
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _kSuccessColor.withOpacity(0.2)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.check_circle, size: 14, color: _kSuccessColor),
+                            const SizedBox(width: 4),
+                             Text(
+                              '${plan.services.length} Services',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _kSuccessColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ...plan.services.take(3).map((service) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  '• ',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: _kSuccessColor,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    service.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: _kSecondaryText, // Secondary text color
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                        if (plan.services.length > 3)
+                           Padding(
+                            padding: EdgeInsets.only(top: 2),
+                            child: Text(
+                              '+ ${plan.services.length - 3} more',
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: _kTertiaryText, // Tertiary text color
+                                fontWeight: FontWeight.w600,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 12),
+
+                // Subscriber Stats
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _kInfoColor.withOpacity(0.05), // Informational blue tint
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _kInfoColor.withOpacity(0.2)),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Active Subscribers',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: _kSecondaryText, // Secondary text color
+                            ),
+                          ),
+                          Text(
+                            '${plan.currentSubscriberCount}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                              color: _kInfoColor, // Informational blue color
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Total Subscribers',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: _kSecondaryText, // Secondary text color
+                            ),
+                          ),
+                          Text(
+                            '${plan.totalSubscriberCount}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                              color: _kTertiaryText, // Tertiary/dimmer text color
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12), // Moved here to be inside the column's children list
+
+                // Usage Limit
+                if (plan.limit != null)
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    margin: const EdgeInsets.only(bottom: 12), // Margin moved here
+                    decoration: BoxDecoration(
+                      color: _kWarningColor.withOpacity(0.05), // Warning color tint
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _kWarningColor.withOpacity(0.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.repeat, size: 14, color: _kWarningColor),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Usage Limit: ${plan.limit} times',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _kWarningColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Subscribe Button
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: plan.active
+                        ? () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Subscribing to ${plan.name}...'),
+                          backgroundColor: _kPrimaryAccent,
+                        ),
+                      );
+                    }
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _kPrimaryAccent,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'SUBSCRIBE NOW',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

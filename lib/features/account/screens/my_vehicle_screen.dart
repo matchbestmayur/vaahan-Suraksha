@@ -126,8 +126,8 @@ class _MyVehicleScreenState extends State<MyVehicleScreen> {
                     final car = prov.getCarById(carId);
                     if (car == null) {
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
                             content: Text('Vehicle not found'),
                             backgroundColor: Colors.red,
                           ),

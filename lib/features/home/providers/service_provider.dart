@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:vaahansuraksha/core/models/plan_model.dart';
 import '../../../core/models/service_model.dart';
+import '../../../core/models/subscription_plan.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/service_service.dart';
 import '../../auth/controllers/auth_provider.dart';
@@ -14,8 +16,8 @@ class ServiceProvider extends ChangeNotifier {
 
   // State variables
   List<ServiceModel> _services = [];
-  List<ServiceModel> _subscriptionServices = [];
-  List<ServiceModel> _oneTimeServices = [];
+  List<SubscriptionPlan> _subscriptionServices = [];
+  List<PlanModel> _oneTimeServices = [];
   ServiceModel? _serviceDetail;
   List<Map<String, dynamic>> _bookingHistory = [];
   List<String> _availableSlots = [];
@@ -25,8 +27,8 @@ class ServiceProvider extends ChangeNotifier {
 
   // Getters
   List<ServiceModel> get services => _services;
-  List<ServiceModel> get subscriptionServices => _subscriptionServices;
-  List<ServiceModel> get oneTimeServices => _oneTimeServices;
+  List<SubscriptionPlan> get subscriptionServices => _subscriptionServices;
+  List<PlanModel> get oneTimeServices => _oneTimeServices;
   ServiceModel? get serviceDetail => _serviceDetail;
   List<Map<String, dynamic>> get bookingHistory => _bookingHistory;
   List<String> get availableSlots => _availableSlots;
@@ -57,6 +59,7 @@ class ServiceProvider extends ChangeNotifier {
 
     try {
       _subscriptionServices = await _serviceService.fetchSubscriptionServices();
+      print('✅ Plans loaded: ${subscriptionServices.length}');
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
@@ -73,6 +76,7 @@ class ServiceProvider extends ChangeNotifier {
 
     try {
       _oneTimeServices = await _serviceService.fetchOneTimeServices();
+      print('✅ Plans loaded: ${_oneTimeServices.length}');
     } catch (e) {
       _errorMessage = e.toString();
     } finally {

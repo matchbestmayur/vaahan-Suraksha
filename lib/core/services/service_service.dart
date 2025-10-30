@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'package:vaahansuraksha/core/models/plan_model.dart';
+
 import '../constants/url.dart';
 import '../models/service_model.dart';
+import '../models/subscription_plan.dart';
 import 'api_client.dart';
 
 class ServiceService {
@@ -28,7 +31,7 @@ class ServiceService {
   }
 
   /// Fetch subscription services
-  Future<List<ServiceModel>> fetchSubscriptionServices() async {
+  Future<List<SubscriptionPlan>> fetchSubscriptionServices() async {
     final url = Uri.parse('$baseServerUrl/service/subscription/');
 
     final res = await _apiClient.get(
@@ -39,7 +42,7 @@ class ServiceService {
     if (res.statusCode == 200) {
       final decoded = jsonDecode(res.body);
       final List data = decoded['data'] ?? [];
-      return data.map((item) => ServiceModel.fromJson(item)).toList();
+      return data.map((item) => SubscriptionPlan.fromJson(item)).toList();
     } else {
       final error = jsonDecode(res.body);
       throw Exception(error['message'] ?? 'Failed to load subscription services');
@@ -47,7 +50,7 @@ class ServiceService {
   }
 
   /// Fetch one-time services
-  Future<List<ServiceModel>> fetchOneTimeServices() async {
+  Future<List<PlanModel>> fetchOneTimeServices() async {
     final url = Uri.parse('$baseServerUrl/oneTime/');
 
     final res = await _apiClient.get(
@@ -58,7 +61,7 @@ class ServiceService {
     if (res.statusCode == 200) {
       final decoded = jsonDecode(res.body);
       final List data = decoded['data'] ?? [];
-      return data.map((item) => ServiceModel.fromJson(item)).toList();
+      return data.map((item) => PlanModel.fromJson(item)).toList();
     } else {
       final error = jsonDecode(res.body);
       throw Exception(error['message'] ?? 'Failed to load one-time services');
