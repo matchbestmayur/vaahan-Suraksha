@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:vaahansuraksha/core/models/login_response_model.dart';
 import '../constants/url.dart';
 import 'api_client.dart';
 
@@ -8,7 +9,7 @@ class AuthService {
   AuthService(this._apiClient);
 
   /// Login with email or phone
-  Future<Map<String, dynamic>> login({
+  Future<LoginResponse> login({
     String? email,
     String? phoneNo,
     required String password,
@@ -37,19 +38,19 @@ class AuthService {
     final data = jsonDecode(res.body);
 
     if (res.statusCode == 200) {
-      return data;
+      return LoginResponse.fromJson(data['data']);
     } else {
       throw Exception(data['message'] ?? 'Login failed');
     }
   }
 
   /// Login with phone (convenience method)
-  Future<Map<String, dynamic>> loginWithPhone(String phoneNo, String password) async {
+  Future<LoginResponse> loginWithPhone(String phoneNo, String password) async {
     return login(phoneNo: phoneNo, password: password, role: 'user');
   }
 
   /// Login with email (convenience method)
-  Future<Map<String, dynamic>> loginWithEmail(String email, String password) async {
+  Future<LoginResponse> loginWithEmail(String email, String password) async {
     return login(email: email, password: password, role: 'user');
   }
 
@@ -138,36 +139,7 @@ class AuthService {
     }
   }
 
-  /// Refresh access token
-  Future<Map<String, dynamic>> refreshToken(String refreshToken) async {
-    final url = Uri.parse('$baseServerUrl/auth/refresh-token');
 
-    print('[AuthService] Attempting token refresh...');
-
-    final res = await _apiClient.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'refreshToken': refreshToken}),
-    );
-
-    print('[AuthService] Refresh response status: ${res.statusCode}');
-    print('[AuthService] Refresh response body: ${res.body}');
-
-    // Check if response is HTML
-    if (res.body.trim().startsWith('<!DOCTYPE') ||
-        res.body.trim().startsWith('<html')) {
-      print('[AuthService] ERROR: Refresh endpoint returned HTML');
-      throw Exception('Refresh token endpoint not found or returning error page');
-    }
-
-    final data = jsonDecode(res.body);
-
-    if (res.statusCode == 200) {
-      return data;
-    } else {
-      throw Exception(data['message'] ?? 'Token refresh failed');
-    }
-  }
 
   /// Logout user
   Future<void> logout() async {

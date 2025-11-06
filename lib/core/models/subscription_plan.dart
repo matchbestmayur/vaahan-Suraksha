@@ -29,9 +29,9 @@ class SubscriptionPlan {
 
   factory SubscriptionPlan.fromJson(Map<String, dynamic> json) {
     return SubscriptionPlan(
-      id: json['_id'] as String,
-      name: json['name'] as String,
-      active: json['active'] as bool,
+      id: json['_id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      active: json['active'] as bool? ?? false,
       services: (json['services'] as List?)
           ?.map((e) => ServiceDetail.fromJson(e as Map<String, dynamic>))
           .toList() ??

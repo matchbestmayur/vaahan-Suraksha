@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:vaahansuraksha/features/cart/providers/cart_provider.dart';
 
 import 'features/account/providers/my_vehicle_provider.dart';
 import 'features/account/providers/profile_provider.dart';
@@ -46,6 +47,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (ctx) => SubscriptionProvider(ctx.read<AuthProvider>()),
         ),
+        ChangeNotifierProvider(create: (_) => CartProvider()),
 
         // Account Providers
         ChangeNotifierProvider(

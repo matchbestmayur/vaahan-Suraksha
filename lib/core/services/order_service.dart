@@ -8,6 +8,72 @@ class OrderService {
 
   OrderService(this._apiClient);
 
+  Future<Map<String, dynamic>> createOneTimeOrder({
+    required String name,
+    required String phoneNo,
+    required String scheduledOn,
+    required String location,
+    required String planId,
+    required String pricingType,
+    required String carType,
+    required int amount,
+    required List<String> serviceIds,
+  }) async {
+    final url = Uri.parse('$baseServerUrl/order/oneTime/create');
+    final res = await _apiClient.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'name': name,
+        'phoneNo': phoneNo,
+        'scheduledOn': scheduledOn,
+        'location': location,
+        'planId': planId,
+        'pricingType': pricingType,
+        'carType': carType,
+        'amount': amount,
+        'serviceIds': serviceIds,
+      }),
+    );
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+
+    if (res.statusCode == 201) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Failed to create order');
+    }
+  }
+
+  Future<Map<String, dynamic>> verifyOneTimeOrder({
+    required String razorpayPaymentId,
+    required String razorpayOrderId,
+    required String razorpaySignature,
+    required String orderId,
+  }) async {
+    final url = Uri.parse('$baseServerUrl/order/oneTime/verify');
+    final res = await _apiClient.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'razorpay_payment_id': razorpayPaymentId,
+        'razorpay_order_id': razorpayOrderId,
+        'razorpay_signature': razorpaySignature,
+        'orderId': orderId,
+      }),
+    );
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+
+    if (res.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Failed to verify order');
+    }
+  }
+
+
+
   /// Fetch user's order history (uses authenticated user from token)
   Future<List<Order>> fetchUserOrders() async {
     final url = Uri.parse('$baseServerUrl/order/my'); // FIXED: Changed endpoint
@@ -74,6 +140,146 @@ class OrderService {
       throw Exception(data['message'] ?? 'Failed to cancel order');
     }
   }
+
+  Future<Map<String, dynamic>> purchaseSubscription({
+    required String planId,
+    required int price,
+    required int limit,
+    required List<String> serviceIds,
+  }) async {
+    final url = Uri.parse('$baseServerUrl/service/subscription/b2c/purchase');
+    final res = await _apiClient.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'planId': planId,
+        'price': price,
+        'limit': limit,
+        'serviceIds': serviceIds,
+      }),
+    );
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+
+    if (res.statusCode == 201) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Failed to purchase subscription');
+    }
+  }
+
+  Future<Map<String, dynamic>> verifySubscriptionOrder({
+    required String razorpayPaymentId,
+    required String razorpayOrderId,
+    required String razorpaySignature,
+    required String userId,
+  }) async {
+    final url = Uri.parse('$baseServerUrl/service/subscription/b2c/purchase/verify');
+    final res = await _apiClient.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'razorpay_payment_id': razorpayPaymentId,
+        'razorpay_order_id': razorpayOrderId,
+        'razorpay_signature': razorpaySignature,
+        'userId': userId,
+      }),
+    );
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+
+    if (res.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Failed to verify subscription');
+    }
+  }
+
+  Future<Map<String, dynamic>> upgradeSubscription({
+    required String planId,
+    required int price,
+    required int limit,
+    required List<String> serviceIds,
+  }) async {
+    final url = Uri.parse('$baseServerUrl/service/subscription/upgrade');
+    final res = await _apiClient.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'planId': planId,
+        'price': price,
+        'limit': limit,
+        'serviceIds': serviceIds,
+      }),
+    );
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+
+    if (res.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Failed to upgrade subscription');
+    }
+  }
+
+  Future<Map<String, dynamic>> verifyUpgradeSubscription({
+    required String razorpayPaymentId,
+    required String razorpayOrderId,
+    required String razorpaySignature,
+    required String userId,
+  }) async {
+    final url = Uri.parse('$baseServerUrl/service/subscription/upgrade/verify');
+    final res = await _apiClient.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'razorpay_payment_id': razorpayPaymentId,
+        'razorpay_order_id': razorpayOrderId,
+        'razorpay_signature': razorpaySignature,
+        'userId': userId,
+      }),
+    );
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+
+    if (res.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Failed to verify upgraded subscription');
+    }
+  }
+
+  Future<Map<String, dynamic>> createMonthlyOrder({
+    required String name,
+    required String phoneNo,
+    required String scheduledOn,
+    required String location,
+    required String planId,
+    required List<String> serviceIds,
+  }) async {
+    final url = Uri.parse('$baseServerUrl/order/monthly/create');
+    final res = await _apiClient.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'name': name,
+        'phoneNo': phoneNo,
+        'scheduledOn': scheduledOn,
+        'location': location,
+        'planId': planId,
+        'serviceIds': serviceIds,
+      }),
+    );
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+
+    if (res.statusCode == 201) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Failed to create monthly order');
+    }
+  }
+
 
   /// Track order status
   Future<Map<String, dynamic>> trackOrder(String orderId) async {

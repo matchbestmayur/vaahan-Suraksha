@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/models/subscription_plan.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/subscription_service.dart';
@@ -7,20 +10,28 @@ import '../../auth/controllers/auth_provider.dart';
 
 class SubscriptionProvider extends ChangeNotifier {
   late final SubscriptionService _svc;
+  final AuthProvider _auth;
 
-  SubscriptionProvider(AuthProvider auth) {
-    _svc = SubscriptionService(ApiClient(http.Client(), auth));
+  SubscriptionProvider(this._auth) {
+    _svc = SubscriptionService(ApiClient(http.Client(), _auth));
+    loadUserSubscription();
   }
 
   List<SubscriptionPlan> _plans = [];
+  SubscriptionPlan? _activeSubscription;
   bool _loading = false;
   String? _error;
 
   List<SubscriptionPlan> get plans => _plans;
+  SubscriptionPlan? get activeSubscription => _activeSubscription;
+  bool get hasActiveSubscription => _activeSubscription != null;
+  List<String> get allowedServiceIds =>
+      _activeSubscription?.services.map((s) => s.serviceId).toList() ?? [];
+
   bool get isLoading => _loading;
   String? get error => _error;
 
-  Future loadPlans() async {
+  Future<void> loadPlans() async {
     _loading = true;
     _error = null;
     notifyListeners();
@@ -35,31 +46,27 @@ class SubscriptionProvider extends ChangeNotifier {
     }
   }
 
-  // ✅ Subscribe to plan method
-  Future<Map<String, dynamic>> subscribeToPlan({
-    required String userId,
-    required String planId,
-    String? accessToken,
-  }) async {
+  Future<void> loadUserSubscription() async {
     _loading = true;
     _error = null;
     notifyListeners();
 
     try {
-      final res = await _svc.subscribeToPlan(
-        userId: userId,
-        planId: planId,
-        accessToken: accessToken,
-      );
-      return res;
+      _activeSubscription = _auth.user?.currentPlan;
     } catch (e) {
       _error = e.toString();
-      rethrow;
+      _activeSubscription = null;
     } finally {
       _loading = false;
       notifyListeners();
     }
   }
+
+  Future<void> setActiveSubscription(SubscriptionPlan subscription) async {
+    _activeSubscription = subscription;
+    notifyListeners();
+  }
+
 
   // ✅ Cancel subscription method
   Future<bool> cancelSubscription({
@@ -85,29 +92,7 @@ class SubscriptionProvider extends ChangeNotifier {
     }
   }
 
-  // ✅ Fetch user subscriptions method
-  Future<List<SubscriptionPlan>> fetchUserSubscriptions({
-    required String userId,
-    String? accessToken,
-  }) async {
-    _loading = true;
-    _error = null;
-    notifyListeners();
 
-    try {
-      final res = await _svc.fetchUserSubscriptions(
-        userId: userId,
-        accessToken: accessToken,
-      );
-      return res;
-    } catch (e) {
-      _error = e.toString();
-      rethrow;
-    } finally {
-      _loading = false;
-      notifyListeners();
-    }
-  }
 
   // ✅ Renew subscription method
   Future<Map<String, dynamic>> renewSubscription({

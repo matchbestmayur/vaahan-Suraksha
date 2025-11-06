@@ -23,6 +23,76 @@ class OrderProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
+  Future<String> createOneTimeOrder({
+    required String name,
+    required String phoneNo,
+    required String scheduledOn,
+    required String location,
+    required String planId,
+    required String pricingType,
+    required String carType,
+    required int amount,
+    required List<String> serviceIds,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _orderService.createOneTimeOrder(
+        name: name,
+        phoneNo: phoneNo,
+        scheduledOn: scheduledOn,
+        location: location,
+        planId: planId,
+        pricingType: pricingType,
+        carType: carType,
+        amount: amount,
+        serviceIds: serviceIds,
+      );
+      await loadUserOrders();
+      final newOrderId = response['data']?['newOrderId'] as String?;
+      if (newOrderId == null) {
+        throw Exception('Failed to get new order ID');
+      }
+      return newOrderId;
+    } catch (e) {
+      _errorMessage = e.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> verifyOneTimeOrder({
+    required String razorpayPaymentId,
+    required String razorpayOrderId,
+    required String razorpaySignature,
+    required String orderId,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _orderService.verifyOneTimeOrder(
+        razorpayPaymentId: razorpayPaymentId,
+        razorpayOrderId: razorpayOrderId,
+        razorpaySignature: razorpaySignature,
+        orderId: orderId,
+      );
+      await loadUserOrders();
+    } catch (e) {
+      _errorMessage = e.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+
   /// Load user's order history (no userId needed, uses token)
   Future<void> loadUserOrders() async {
     _isLoading = true;
@@ -111,4 +181,142 @@ class OrderProvider extends ChangeNotifier {
 
   /// Refresh orders
   Future<void> refresh() => loadUserOrders();
+
+  Future<Map<String, dynamic>> purchaseSubscription({
+    required String planId,
+    required int price,
+    required int limit,
+    required List<String> serviceIds,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _orderService.purchaseSubscription(
+        planId: planId,
+        price: price,
+        limit: limit,
+        serviceIds: serviceIds,
+      );
+      return response;
+    } catch (e) {
+      _errorMessage = e.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>> verifySubscriptionOrder({
+    required String razorpayPaymentId,
+    required String razorpayOrderId,
+    required String razorpaySignature,
+    required String userId,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _orderService.verifySubscriptionOrder(
+        razorpayPaymentId: razorpayPaymentId,
+        razorpayOrderId: razorpayOrderId,
+        razorpaySignature: razorpaySignature,
+        userId: userId,
+      );
+      return response;
+    } catch (e) {
+      _errorMessage = e.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>> upgradeSubscription({
+    required String planId,
+    required int price,
+    required int limit,
+    required List<String> serviceIds,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _orderService.upgradeSubscription(
+        planId: planId,
+        price: price,
+        limit: limit,
+        serviceIds: serviceIds,
+      );
+      return response;
+    } catch (e) {
+      _errorMessage = e.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> verifyUpgradeSubscription({
+    required String razorpayPaymentId,
+    required String razorpayOrderId,
+    required String razorpaySignature,
+    required String userId,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _orderService.verifyUpgradeSubscription(
+        razorpayPaymentId: razorpayPaymentId,
+        razorpayOrderId: razorpayOrderId,
+        razorpaySignature: razorpaySignature,
+        userId: userId,
+      );
+    } catch (e) {
+      _errorMessage = e.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> createMonthlyOrder({
+    required String name,
+    required String phoneNo,
+    required String scheduledOn,
+    required String location,
+    required String planId,
+    required List<String> serviceIds,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _orderService.createMonthlyOrder(
+        name: name,
+        phoneNo: phoneNo,
+        scheduledOn: scheduledOn,
+        location: location,
+        planId: planId,
+        serviceIds: serviceIds,
+      );
+    } catch (e) {
+      _errorMessage = e.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
 }

@@ -22,32 +22,31 @@ class SubscriptionService {
     }
   }
 
-  // Subscribe user to a plan
   Future<Map<String, dynamic>> subscribeToPlan({
-    required String userId,
     required String planId,
+    required int price,
+    required int limit,
+    required List<String> serviceIds,
     String? accessToken,
   }) async {
-    final url = Uri.parse('$baseServerUrl/subscription/');
-    final headers = {
-      'Content-Type': 'application/json',
-      if (accessToken != null && accessToken.isNotEmpty)
-        'Authorization': 'Bearer $accessToken',
-    };
+    final url = Uri.parse('$baseServerUrl/service/subscription/b2c/purchase');
+    final res = await _apiClient.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'planId': planId,
+        'price': price,
+        'limit': limit,
+        'serviceIds': serviceIds,
+      }),
+    );
 
-    final body = jsonEncode({
-      'userId': userId,
-      'planId': planId,
-    });
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
 
-    final res = await _apiClient.post(url, headers: headers, body: body);
-
-    if (res.statusCode == 200 || res.statusCode == 201) {
-      final data = jsonDecode(res.body);
+    if (res.statusCode == 200) {
       return data;
     } else {
-      final error = jsonDecode(res.body);
-      throw Exception(error['message'] ?? 'Failed to subscribe to plan');
+      throw Exception(data['message'] ?? 'Failed to subscribe to plan');
     }
   }
 
@@ -73,29 +72,7 @@ class SubscriptionService {
     }
   }
 
-  // Fetch user's active subscriptions
-  Future<List<SubscriptionPlan>> fetchUserSubscriptions({
-    required String userId,
-    String? accessToken,
-  }) async {
-    final url = Uri.parse('$baseServerUrl/subscription/user/$userId/');
-    final headers = {
-      'Content-Type': 'application/json',
-      if (accessToken != null && accessToken.isNotEmpty)
-        'Authorization': 'Bearer $accessToken',
-    };
 
-    final res = await _apiClient.get(url, headers: headers);
-
-    if (res.statusCode == 200) {
-      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-      final List list = decoded['data'] ?? [];
-      return list.map((e) => SubscriptionPlan.fromJson(e)).toList();
-    } else {
-      final error = jsonDecode(res.body);
-      throw Exception(error['message'] ?? 'Failed to fetch user subscriptions');
-    }
-  }
 
   // Renew expired subscription
   Future<Map<String, dynamic>> renewSubscription({

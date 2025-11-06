@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../../../core/models/login_response_model.dart';
 import '../../../core/models/user_model.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/auth_service.dart';
@@ -33,6 +35,11 @@ class AuthProvider extends ChangeNotifier {
       _accessToken = await LocalStorage.getAccessToken();
       _refreshToken = await LocalStorage.getRefreshToken();
 
+      // Fetch full user details after loading tokens
+      if (_user != null && _accessToken != null) {
+        await fetchUserDetails();
+      }
+
       print('[AuthProvider] tryAutoLogin success - User: ${_user?.name}');
     } catch (e) {
       print('[AuthProvider] tryAutoLogin error: $e');
@@ -55,31 +62,27 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final data = await _authService.login(
+      final loginResponse = await _authService.login(
         email: email,
         phoneNo: phoneNo,
         password: password,
         role: role,
       );
 
-      print('[AuthProvider] login response received: ${data.keys}');
-
-      // Parse response based on actual API structure
-      final user = VUser.fromJson(data['data']['user']);
-      final accessToken = data['data']['accessToken'];
-      final refreshToken = data['data']['refreshToken'];
-
       await LocalStorage.saveAuthData(
-        user: user,
-        accessToken: accessToken,
-        refreshToken: refreshToken,
+        user: loginResponse.user,
+        accessToken: loginResponse.accessToken,
+        refreshToken: loginResponse.refreshToken,
       );
 
-      _user = user;
-      _accessToken = accessToken;
-      _refreshToken = refreshToken;
+      _user = loginResponse.user;
+      _accessToken = loginResponse.accessToken;
+      _refreshToken = loginResponse.refreshToken;
 
-      print('[AuthProvider] login success - User: ${user.name}');
+      // Fetch full user details after initial login
+      await fetchUserDetails();
+
+      print('[AuthProvider] login success - User: ${loginResponse.user.name}');
     } catch (e) {
       print('[AuthProvider] login error: $e');
       rethrow;
@@ -200,41 +203,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Refresh access token using refresh token
-  Future<void> refreshAccessToken() async {
-    print('[AuthProvider] refreshAccessToken started');
 
-    if (_refreshToken == null) {
-      print('[AuthProvider] no refresh token, logging out');
-      await logout();
-      return;
-    }
-
-    try {
-      final data = await _authService.refreshToken(_refreshToken!);
-
-      print('[AuthProvider] refresh response: ${data.keys}');
-
-      _accessToken = data['data']['accessToken'];
-      _refreshToken = data['data']['refreshToken'];
-
-      if (_user != null) {
-        await LocalStorage.saveAuthData(
-          user: _user!,
-          accessToken: _accessToken!,
-          refreshToken: _refreshToken!,
-        );
-      }
-
-      print('[AuthProvider] refreshAccessToken success');
-      notifyListeners();
-    } catch (e) {
-      print('[AuthProvider] refreshAccessToken error: $e');
-      // If refresh fails, logout user
-      await logout();
-      rethrow;
-    }
-  }
 
   /// Verify if current token is valid
   Future<bool> verifyToken() async {

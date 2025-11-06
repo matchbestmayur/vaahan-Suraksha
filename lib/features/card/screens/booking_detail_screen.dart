@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'package:vaahansuraksha/features/cart/providers/cart_provider.dart';
+import 'package:vaahansuraksha/core/services/order_service.dart';
 
 class BookingDetailScreen extends StatefulWidget {
   const BookingDetailScreen({super.key});
@@ -8,9 +12,80 @@ class BookingDetailScreen extends StatefulWidget {
 }
 
 class _BookingDetailScreenState extends State<BookingDetailScreen> {
+  late Razorpay _razorpay;
+
+  @override
+  void initState() {
+    super.initState();
+    _razorpay = Razorpay();
+    _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
+    _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError);
+    _razorpay.on(Razorpay.EVENT_EXTERNAL_WALLET, _handleExternalWallet);
+  }
+
+  @override
+  void dispose() {
+    _razorpay.clear();
+    super.dispose();
+  }
+
   String selectedDate = '11 Jul';
   String selectedTime = '12 - 1 PM';
   String paymentMethod = 'cash';
+  bool isLoading = false;
+
+  void _handlePaymentSuccess(PaymentSuccessResponse response) {
+    // Do something when payment succeeds
+  }
+
+  void _handlePaymentError(PaymentFailureResponse response) {
+    // Do something when payment fails
+  }
+
+  void _handleExternalWallet(ExternalWalletResponse response) {
+    // Do something when an external wallet is selected
+  }
+
+  Future<void> _handlePayment() async {
+    setState(() {
+      isLoading = true;
+    });
+
+    final cartProvider = context.read<CartProvider>();
+    final orderService = OrderService(Provider.of(context, listen: false));
+
+    try {
+      final orderData = await orderService.createOneTimeOrder(
+        name: 'Test Name',
+        phoneNo: '1234567890',
+        scheduledOn: DateTime.now().toIso8601String(),
+        location: 'Test Location',
+        planId: 'one-time',
+        pricingType: 'fixed',
+        carType: 'sedan',
+        amount: 3197,
+        serviceIds: cartProvider.cartItems.map((e) => e.id).toList(),
+      );
+
+      final options = {
+        'key': 'rzp_test_YourKey', // Replace with your key
+        'amount': orderData['amount'],
+        'name': 'Vaahan Suraksha',
+        'description': 'One Time Service',
+        'order_id': orderData['orderId'],
+        'prefill': {'contact': '1234567890', 'email': 'test@example.com'},
+      };
+
+      _razorpay.open(options);
+    } catch (e) {
+      // Handle error
+    } finally {
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
 
   final List<Map<String, String>> dates = [
     {'day': 'Fri', 'date': '11 Jul'},
@@ -64,10 +139,18 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, -2))],
         ),
         child: ElevatedButton.icon(
-          onPressed: () {
-            // 🔴 Handle payment here
-          },
-          icon: const Icon(Icons.arrow_forward, color: Colors.white),
+          onPressed: isLoading ? null : _handlePayment,
+          icon: isLoading
+              ? Container(
+                  width: 24,
+                  height: 24,
+                  padding: const EdgeInsets.all(2.0),
+                  child: const CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 3,
+                  ),
+                )
+              : const Icon(Icons.arrow_forward, color: Colors.white),
           label: const Text('Pay Now',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
           style: ElevatedButton.styleFrom(
